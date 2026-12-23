@@ -442,6 +442,14 @@ function pickScaleG(base,h,info){
   if(!v[4])v[4]=scale2x(v[2]);return v[4];
 }
 
+/* ---- 의사형 괴물: Maranza 「Pixel Horror」 시트에서 정면 걷기(0행) 4프레임을 잘라 쓴다 ---- */
+const DOCS={};
+['doctor','nurse','pacient'].forEach(n=>['one','two','three'].forEach((st,i)=>{const im=new Image();im.src=`assets/maranza/${n}_${st}.png`;(DOCS[n]=DOCS[n]||[])[i+1]=im}));
+function docSpr(who,stage,frame){
+  const key='doc'+who+stage+frame;if(SPR.has(key))return SPR.get(key);
+  const im=DOCS[who]&&DOCS[who][stage];if(!im||!im.complete||!im.naturalWidth)return null;
+  const c=document.createElement('canvas');c.width=32;c.height=32;const x=c.getContext('2d');x.drawImage(im,frame*32,0,32,32,0,0,32,32);SPR.set(key,c);return c;
+}
 window.__dbg={humanSpr:(e,f,d)=>humanSpr(e,f,d),maidenSpr,crawlerSpr,tallSpr,pickScale};
 function ghostSpr(frame,red){const key='g'+frame+red;if(!SPR.has(key))SPR.set(key,paintGhost(frame,red));return SPR.get(key)}
 
@@ -617,7 +625,8 @@ function planFloor(){
   }
   const n=Math.random()<.35+.2*k?2:1;let d=rnd(.3,1);
   for(let i=0;i<n;i++){
-    if(Math.random()<.32+.25*k)ents.push(ghostOf(wpick({maiden:3,crawler:2+2*k,tall:1+2*k,disguise:1+3*k,morph:2+3*k}),d));
+    if(Math.random()<.36+.25*k)ents.push(ghostOf(wpick({doctor:6+3*k,maiden:1.5,crawler:1+1.5*k,tall:.8+1.5*k,disguise:.8+2*k,morph:.8+1.5*k}),d));
+    else if(Math.random()<.14)ents.push(person('human',{kind:'docHuman',who:pick(['doctor','nurse']),delay:d,speed:rnd(1.4,1.9),d0:rnd(8,13)}));   // 진짜 의사 · 간호사 (야근 중)
     else ents.push(person('human',{delay:d,speed:rnd(1.5,2.1),d0:rnd(8,13)}));
     d+=rnd(1.4,2.6);}
   return ents;
@@ -628,6 +637,7 @@ function ghostOf(kind,d){
   if(kind==='crawler')return person('ghost',{kind,delay:d,speed:rnd(1.1,1.45),d0:rnd(7,11)});
   if(kind==='tall')return person('ghost',{kind,delay:d,speed:rnd(.75,.95),d0:rnd(9,12)});
   if(kind==='disguise')return person('ghost',{kind,disguise:true,delay:d,speed:rnd(1.4,1.8),d0:rnd(9,13)});
+  if(kind==='doctor')return person('ghost',{kind:'doctor',who:pick(['doctor','nurse','nurse','pacient']),morph:true,delay:d,speed:rnd(1.4,1.8),d0:rnd(10,14),mz:rnd(.36,.66),stage:0,mT:0});
   return person('ghost',{kind:'morph',morph:true,delay:d,speed:rnd(1.5,1.9),d0:rnd(10,14),mz:rnd(.38,.62),stage:0,mT:0});
 }
 function person(type,o){const e=Object.assign({type,kind:type==='human'?'human':'maiden',z:1,x:rnd(-.35,.35),phase:0,look:pick(['shirt','hoodie','suit','guard','shirt','cleaner']),hair:pick(HAIRS),style:pick(HSTYLES),skin:Math.floor(rnd(0,3)),pants:Math.floor(rnd(0,4)),glasses:Math.random()<.28,seed:Math.floor(rnd(1,999)),gone:false,in:false,lastStep:0,d0:12},o);e.d=e.d0;return e}
@@ -705,16 +715,20 @@ function drawEnt(e){
 }
 function drawEnt0(e){
   const zw=worldZ(e),sc=FOC/zw,foot=CY+EYE*sc,x=CX+e.x*HALF*.7*sc;
-  const p=clamp(1-e.z,0,1);let lum=lightAt(zw)*G.dark,base,worldH=1.72,shadow=e.type==='human'||(e.morph&&e.stage===0),jx=0,alpha=1,lift=0;
+  const p=clamp(1-e.z,0,1);let lum=lightAt(zw)*G.dark,base,worldH=1.72,shadow=e.type==='human'||(e.morph&&e.stage===0&&e.kind!=='doctor')||(e.kind==='doctor'&&e.stage===0&&e.seed%3!==0),jx=0,alpha=1,lift=0;
   if(e.kind==='maiden'){base=maidenSpr(Math.floor(e.phase)%4,p>.7);worldH=1.78;lum=Math.max(lum,.5);alpha=.8+.2*Math.sin(G.t*19+e.seed);lift=sc*.05}
   else if(e.kind==='crawler'){base=crawlerSpr(Math.floor(((e.phase/(Math.PI*2))%1)*4),p>.6);worldH=.65}
+  else if(e.kind==='doctor'||e.kind==='docHuman'){
+    const st=e.kind==='docHuman'?1:(e.stage>=2?3:e.stage>=1?2:1),fr=e.speed>0&&e.stage!==.5?Math.floor(((e.phase/(Math.PI*2))%1)*4):0;
+    base=docSpr(e.who,st,fr);if(!base)return;worldH=1.98;if(e.stage===.5)jx=Math.round(rnd(-3,3));
+  }
   else if(e.kind==='tall'){base=tallSpr(Math.floor(((e.phase/(Math.PI*2))%1)*8));worldH=2.4}
   else{base=humanSpr(e,e.speed>0&&!(e.stage===.5)?Math.floor(((e.phase/(Math.PI*2))%1)*8):-1,e.disguise?(p>.62?2:p>.45?1:0):-1);
     if(e.morph&&e.stage===.5)jx=Math.round(rnd(-3,3));}
   const h=Math.max(2,Math.round(sc*worldH*2*(base.height/(e.kind==='human'||e.kind==='disguise'||e.kind==='morph'?SH:base.height)))),w=Math.max(1,Math.round(base.width*h/base.height));
   let gi=null;
   if(e.kind==='maiden'||e.kind==='crawler'||e.kind==='tall')gi={kind:e.kind,seed:e.seed||7};
-  else if(e.morph&&e.stage>=1)gi={kind:'morph',stage:Math.floor(e.stage),hx:24+(e.stage>=2?6:3),ey:(e.stage>=2?12:12),seed:e.seed};
+  else if(e.kind==='morph'&&e.stage>=1)gi={kind:'morph',stage:Math.floor(e.stage),hx:24+(e.stage>=2?6:3),ey:(e.stage>=2?12:12),seed:e.seed};
   else if(e.disguise&&p>.45)gi={kind:'disguise',seed:e.seed};
   const spr=pickScaleG(base,h,gi);
   const X=Math.round(x*2-w/2)+jx,Y=Math.round(foot*2-h-lift);
@@ -794,6 +808,7 @@ function drawAfter(t){
   if(e.kind==='crawler'){m=crawlerSpr((T*4|0)%4,look);mw=110;mh=64;mx=60;my=232}
   else if(e.kind==='tall'){m=tallSpr(0);mw=58;mh=193;mx=100;my=104}
   else if(e.kind==='maiden'){m=maidenSpr((T*2|0)%4,look);mw=60;mh=146;mx=98;my=150}
+  else if(e.kind==='doctor'){m=pickScale(docSpr(e.who,3,(T*3|0)%4)||maidenSpr(0,look),150);mw=150;mh=150;mx=70;my=118}
   else{m=humanSpr(e,-1,e.disguise?2:-1);mw=56;mh=130;mx=100;my=168}
   b.drawImage(m,mx+(look&&Math.random()<.15?2:0),my,mw,mh);
   // 흑백 · 잡음 · 주사선
