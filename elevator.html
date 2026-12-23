@@ -125,18 +125,26 @@ function outline(im,w,h){const d=im.data,a=new Uint8Array(w*h);for(let i=0;i<w*h
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!a[i])continue;if(x===0||y===0||x===w-1||y===h-1||!a[i-1]||!a[i+1]||!a[i-w]||!a[i+w]){d[i*4]*=.5;d[i*4+1]*=.5;d[i*4+2]*=.5}}}
 
 function paintHuman(o){
-  const {c,x,im}=canvasImg(SW,SH),put=painter(im,SW),L=LOOKS[o.look],hair=hex(o.hair),pants=PANTS[o.pants],f=o.frame;
+  const {c,x,im}=canvasImg(SW,SH),L=LOOKS[o.look],hair=hex(o.hair),pants=PANTS[o.pants],f=o.frame;let put=painter(im,SW);
   const skin=o.dis>=0?[170,180,168]:SKINS[o.skin];
   const n=(u,v)=>hash(u*7+o.seed,v*13+o.seed*3);
-  // 다리: 걷기 = 한쪽 무릎을 들고, 뛰기 = 크게 든다
-  const liftOf=i=>o.run?((f%2===i)?15:2):(((f===1&&i===0)||(f===3&&i===1))?7:0);
-  [0,1].forEach(i=>{const sx=i?1:-1,hx=24+sx*5,top=57,lf=liftOf(i),bot=105-lf,kx=hx+sx*(lf?2.5:.8);
-    for(let v=top;v<=bot;v++){const t=(v-top)/(bot-top),cxl=lerp(hx,kx,t),hw=lerp(4.4,3.2,t);
-      for(let u=Math.floor(cxl-hw);u<=Math.ceil(cxl+hw);u++){const r=(u-cxl)/hw;if(Math.abs(r)>1)continue;let k=1.05-.28*r*r-(r>.3?.1:0);
-        if(lf&&Math.abs(v-(top+bot)/2)<1.2)k*=.7;if(Math.abs(u-cxl)<.6&&v>top+4)k*=1.12;if(n(u,v)>.93)k*=.86;put(u,v,pants,k)}}
-    for(let v=bot-1;v<=bot+6;v++)for(let u=Math.floor(kx-5.5);u<=Math.ceil(kx+5.5);u++){const e=((u-kx)/5.6)**2+((v-(bot+2.5))/3.6)**2;if(e<=1)put(u,v,[26,24,24],v<bot+1?1.8:(u<kx?1.35:1))}
+  // 정면 걷기 사이클 (f = 0~7). 앞으로 나온 발은 크고 아래에, 뒤쪽 발은 작고 위에.
+  // 다리를 벌리고 디딜 때 몸이 가장 낮고, 두 다리가 스칠 때 가장 높다. 몸은 디딘 발 쪽으로 살짝 쏠린다.
+  const still=f<0,ph=still?0:f/8*Math.PI*2;
+  const fwdOf=i=>still?0:Math.sin(ph+i*Math.PI);
+  const liftOf=i=>still?0:Math.max(0,Math.cos(ph+i*Math.PI))*(o.run?12:5);
+  const bob=Math.round(still?0:Math.abs(Math.sin(ph))*(o.run?3:1.6)),sway=Math.round(still?0:Math.sin(ph)*(o.run?1.4:.9));
+  [0,1].forEach(i=>{const sx=i?1:-1,fw=fwdOf(i),lf=liftOf(i),hx=24+sx*5+sway,top=57+bob;
+    const fy=Math.round(104+fw*2.6-lf),fx=hx+sx*(lf?1.5:.6)-fw*sx*.4,fs=1+fw*.12;
+    const knee=(top+fy)/2+(lf?-lf*.25:0);
+    for(let v=top;v<=fy;v++){const t=(v-top)/(fy-top),bend=lf?Math.sin(t*Math.PI)*lf*.18*sx:0,cxl=lerp(hx,fx,t)+bend,hw=lerp(4.4,3.2,t)*(1+fw*.06);
+      for(let u=Math.floor(cxl-hw);u<=Math.ceil(cxl+hw);u++){const r=(u-cxl)/hw;if(Math.abs(r)>1)continue;let k=1.05-.28*r*r-(r>.3?.1:0)-(fw<-.3?.12:0);
+        if(Math.abs(v-knee)<1.2&&lf)k*=.72;if(Math.abs(u-cxl)<.6&&v>top+4)k*=1.12;if(n(u,v)>.93)k*=.86;put(u,v,pants,k)}}
+    // 신발: 앞발은 크게, 들린 발은 바닥이 살짝 보이게
+    for(let v=fy-1;v<=fy+7;v++)for(let u=Math.floor(fx-6*fs);u<=Math.ceil(fx+6*fs);u++){const e=((u-fx)/(5.6*fs))**2+((v-(fy+2.6))/(3.6*fs))**2;if(e<=1)put(u,v,[26,24,24],v<fy+1?1.8:(lf&&v>fy+4?.6:(u<fx?1.35:1)))}
   });
-  // 몸통
+  // 몸통 (위아래 출렁 · 좌우 쏠림 적용)
+  {const P=put;put=(u,v,col,k,a)=>P(u+sway,v+bob,col,k,a)}
   const hwT=v=>v<24?lerp(9,13.6,(v-20)/4):lerp(13.6,10.6,(v-24)/34);
   for(let v=20;v<=58;v++){const hw=hwT(v);for(let u=Math.floor(24-hw);u<=Math.ceil(24+hw);u++){const r=(u-24)/hw;if(Math.abs(r)>1)continue;
     const du=Math.abs(u-24);let col=L.main,k=1.08-.34*r*r-(r>.25?.08:0);
@@ -156,11 +164,14 @@ function paintHuman(o){
     else if(L.kind==='guard'){if(u>=15&&u<=18&&v>=28&&v<=31){col=L.acc;k=1.15}if(v<25&&Math.abs(r)>.72){col=L.acc;k=.85}if(du<.6&&v>24&&v%5===0)col=[205,195,150];if(u>=29&&u<=33&&v===29)col=[200,200,205]}
     put(u,v,col,k)}}
   for(let u=13;u<=35;u++){put(u,56,[22,22,24]);put(u,57,[22,22,24],.85)}for(let u=22;u<=26;u++)put(u,56,[196,176,96]);
-  // 팔: 걸을 때 반대쪽으로 흔든다
-  [0,1].forEach(i=>{const sx=i?1:-1,sw=(o.run?(f%2?1:-1):[0,1,0,-1][f])*sx,ax=24+sx*12.5,ay=23,hx=24+sx*(15.5-sw*1.6),hy=58-sw*(o.run?10:4)+(o.dis>=2&&i?4:0);
-    for(let v=ay-3;v<=hy+4;v++)for(let u=Math.floor(Math.min(ax,hx)-4);u<=Math.ceil(Math.max(ax,hx)+4);u++){const [dd,t]=segDist(u,v,ax,ay,hx,hy),w=lerp(3.5,2.7,t);if(dd>w)continue;
-      const se=L.kind==='hoodie'||L.kind==='suit'?.94:.88;put(u,v,t<se?L.main:skin,1.05-.32*(dd/w)**2-(sx>0?.08:0))}
-    for(let v=hy-1;v<=hy+5;v++)for(let u=Math.floor(hx-2.8);u<=Math.ceil(hx+2.8);u++){if(((u-hx)/2.8)**2+((v-hy-1.8)/3.2)**2<=1)put(u,v,skin,v>hy+3?.82:1)}
+  // 팔: 같은 쪽 다리와 반대로 흔든다. 앞으로 온 손은 크고 아래에. 뛸 때는 팔꿈치를 굽힌다
+  [0,1].forEach(i=>{const sx=i?1:-1,af=-fwdOf(i),ax=24+sx*12.5,ay=23;
+    const segs=o.run?[[ax,ay,24+sx*14.5,38+af*3],[24+sx*14.5,38+af*3,24+sx*(11.5-af*1.5),46+af*6]]:[[ax,ay,24+sx*(15.5-af*1.2),58+af*3.5+(o.dis>=2&&i?4:0)]];
+    const [hx,hy]=[segs[segs.length-1][2],segs[segs.length-1][3]],hs=1+af*.1;
+    segs.forEach(([x0,y0,x1,y1],si)=>{for(let v=Math.floor(Math.min(y0,y1)-4);v<=Math.max(y0,y1)+4;v++)for(let u=Math.floor(Math.min(x0,x1)-4);u<=Math.ceil(Math.max(x0,x1)+4);u++){
+      const [dd,t]=segDist(u,v,x0,y0,x1,y1),w=lerp(si?3.1:3.5,si||!o.run?2.7:3.1,t);if(dd>w)continue;
+      const tt=o.run?(si?.5+t/2:t/2):t,se=L.kind==='hoodie'||L.kind==='suit'?.94:.88;put(u,v,tt<se?L.main:skin,1.05-.32*(dd/w)**2-(sx>0?.08:0)-(af<-.3?.1:0))}});
+    for(let v=Math.floor(hy-1);v<=hy+5*hs;v++)for(let u=Math.floor(hx-2.8*hs);u<=Math.ceil(hx+2.8*hs);u++){if(((u-hx)/(2.8*hs))**2+((v-hy-1.8)/(3.2*hs))**2<=1)put(u,v,skin,v>hy+3?.82:1)}
   });
   // 목 · 머리 (사람인 척하는 귀신은 고개가 기운다)
   const tilt=o.dis>=1?o.dis*2:0;
@@ -209,6 +220,7 @@ function paintGhost(frame,red){
   outline(im,SW,GH);x.putImageData(im,0,0);return c;
 }
 function humanSpr(e,frame,dis){const key=['h',e.look,e.hair,e.style,e.skin,e.pants,e.glasses,e.seed,frame,!!e.run,dis].join();if(!SPR.has(key))SPR.set(key,paintHuman({look:e.look,hair:e.hair,style:e.style,skin:e.skin,pants:e.pants,glasses:e.glasses,seed:e.seed,frame,run:!!e.run,dis}));return SPR.get(key)}
+window.__dbg={humanSpr:(e,f,d)=>humanSpr(e,f,d)};
 function ghostSpr(frame,red){const key='g'+frame+red;if(!SPR.has(key))SPR.set(key,paintGhost(frame,red));return SPR.get(key)}
 
 /* ====================== 복도 (광선 투사 도트 렌더) ====================== */
@@ -366,24 +378,25 @@ let S='title',G=null,last=0,best=0;try{best=+localStorage.getItem('bioadd_elev_b
 function newGame(){window.__E=G={floor:CFG.top,saved:0,door:0,doorState:'opening',ride:0,next:CFG.top,ents:[],t:0,ended:null,endT:0,scare:0,hint:'',hintT:0,left:0,ghostsShut:0,shown:CFG.top,dark:1}}
 // 층마다 나올 사람들. 내려갈수록 귀신 · 사람인 척하는 귀신이 늘어난다
 function planFloor(){
+  // 거리 단위 m, 속도 m/s. 걷기 1.5~2.2, 뛰기 4~5. 내려갈수록 귀신 · 사람인 척하는 귀신이 늘어난다
   const k=1-(G.floor-1)/(CFG.top-1),ents=[];
-  if(G.floor===2){ents.push(person('human',{delay:.6,speed:.28,look:'bioadd',bioadd:true}));return ents}
+  if(G.floor===2){ents.push(person('human',{delay:.6,speed:1.9,d0:11,look:'bioadd',bioadd:true}));return ents}
   const r=Math.random(),pGhost=.22+.2*k,pDisg=.05+.25*k,pChase=.12+.12*k;
   if(r<.12)return ents;
   if(r<.12+pChase){
-    ents.push(person('human',{delay:rnd(.4,1.2),speed:rnd(.55,.75),run:true}));
-    ents.push(person('ghost',{delay:ents[0].delay+rnd(.45,.75)-.1*k,speed:rnd(.75,.95)+.15*k,run:true}));
+    const h=person('human',{delay:rnd(.4,1.2),speed:rnd(4,4.8),run:true,d0:rnd(15,19)});
+    ents.push(h,person('ghost',{delay:h.delay+rnd(.35,.6)-.1*k,speed:rnd(4.6,5.2)+.8*k,run:true,d0:h.d0+rnd(1,2.5)}));
     return ents;
   }
   const n=Math.random()<.35+.2*k?2:1;let d=rnd(.3,1);
   for(let i=0;i<n;i++){const rr=Math.random();
-    if(rr<pDisg)ents.push(person('ghost',{delay:d,speed:rnd(.2,.3),disguise:true}));
-    else if(rr<pDisg+pGhost)ents.push(person('ghost',{delay:d,speed:rnd(.16,.26)+.1*k}));
-    else ents.push(person('human',{delay:d,speed:rnd(.22,.36)}));
-    d+=rnd(1.2,2.4);}
+    if(rr<pDisg)ents.push(person('ghost',{delay:d,speed:rnd(1.6,2.1),disguise:true,d0:rnd(9,14)}));
+    else if(rr<pDisg+pGhost)ents.push(person('ghost',{delay:d,speed:rnd(1.1,1.7)+.8*k,d0:rnd(8,13)}));
+    else ents.push(person('human',{delay:d,speed:rnd(1.5,2.2),d0:rnd(8,14)}));
+    d+=rnd(1.4,2.6);}
   return ents;
 }
-function person(type,o){return Object.assign({type,z:1.02,x:rnd(-.35,.35),phase:rnd(0,6),look:pick(['shirt','hoodie','suit','guard','shirt']),hair:pick(HAIRS),style:pick(HSTYLES),skin:Math.floor(rnd(0,3)),pants:Math.floor(rnd(0,4)),glasses:Math.random()<.28,seed:Math.floor(rnd(1,999)),gone:false,in:false,lastStep:0},o)}
+function person(type,o){const e=Object.assign({type,z:1,x:rnd(-.35,.35),phase:0,look:pick(['shirt','hoodie','suit','guard','shirt']),hair:pick(HAIRS),style:pick(HSTYLES),skin:Math.floor(rnd(0,3)),pants:Math.floor(rnd(0,4)),glasses:Math.random()<.28,seed:Math.floor(rnd(1,999)),gone:false,in:false,lastStep:0,d0:12},o);e.d=e.d0;return e}
 function pressClose(){
   if(S!=='play'||G.ended)return;initAudio();
   const b=$('#close');b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),120);
@@ -391,7 +404,7 @@ function pressClose(){
   if(G.doorState==='open'||G.doorState==='opening'){G.doorState='closing';SFX.door()}
 }
 function hint(t,d){G.hint=t;G.hintT=d||2.2}
-const worldZ=e=>.9+Math.pow(Math.max(0,e.z),1.35)*(ZEND-2);
+const DOOR=.9,worldZ=e=>e.d??(DOOR+e.z*(ZEND-2));
 function update(dt){
   if(S!=='play')return;G.t+=dt;G.hintT=Math.max(0,G.hintT-dt);G.scare=Math.max(0,G.scare-dt);
   if(G.ended){G.endT+=dt;if(G.endT>(G.ended==='ghost'?2.4:1))showResult();return}
@@ -407,7 +420,8 @@ function update(dt){
   if(G.doorState!=='riding'){
     for(const e of G.ents){
       if(e.gone||e.in)continue;if(e.delay>0){e.delay-=dt;continue}
-      e.z-=e.speed*dt;e.phase+=dt*(e.run?14:7);
+      const pd=e.d;e.d=Math.max(DOOR-.01,e.d-e.speed*dt);e.z=(e.d-DOOR)/(e.d0-DOOR);
+      if(e.type!=='ghost'||e.disguise)e.phase+=(pd-e.d)/(e.run?2.2:1.4)*Math.PI*2;else e.phase+=dt*3;
       if(e.type==='human'&&e.phase-e.lastStep>Math.PI){e.lastStep=e.phase;(e.run?SFX.run:SFX.step)(1-e.z)}
       if(e.z<=0){
         if(G.door>=CFG.enterGap){e.in=true;
@@ -444,7 +458,7 @@ function drawEnt(e){
   const ghostly=e.type==='ghost'&&!e.disguise;
   let spr;
   if(ghostly){spr=ghostSpr(Math.sin(G.t*6+e.phase)>0?1:0,p>.7);lum=Math.max(lum,.55)}
-  else spr=humanSpr(e,e.run?(Math.sin(e.phase)>0?0:1):Math.floor(e.phase/Math.PI*2)%4,e.disguise?(p>.62?2:p>.45?1:0):-1);
+  else spr=humanSpr(e,e.speed>0?Math.floor(((e.phase/(Math.PI*2))%1)*8):-1,e.disguise?(p>.62?2:p>.45?1:0):-1);
   const h=Math.max(2,Math.round(hPx*2*(spr.height/SH))),w=Math.max(1,Math.round(spr.width*h/spr.height));
   let X=Math.round(x*2-w/2),Y=Math.round(foot*2-h);
   if(ghostly)Y-=Math.round(sc*.16+Math.sin(G.t*2+e.phase)*sc*.06);
