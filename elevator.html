@@ -89,6 +89,10 @@ const LZ=[2.6,6.1,9.6,13.1,16.6,20.1,23.6]; // 형광등 위치 (m)
 const $=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d');
 const buf=document.createElement('canvas');buf.width=LW;buf.height=LH;const bx=buf.getContext('2d');bx.imageSmoothingEnabled=false;
+// 인물은 복도보다 2배 촘촘한 층에 그린다 · 엘리베이터 안은 맨 위 층
+const ebuf=document.createElement('canvas');ebuf.width=W;ebuf.height=H;const ex=ebuf.getContext('2d');ex.imageSmoothingEnabled=false;
+const ibuf=document.createElement('canvas');ibuf.width=LW;ibuf.height=LH;const ix=ibuf.getContext('2d');ix.imageSmoothingEnabled=false;
+const tmp=document.createElement('canvas');const tx=tmp.getContext('2d');
 const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),pick=a=>a[Math.floor(Math.random()*a.length)],lerp=(a,b,t)=>a+(b-a)*t;
 let scale=1;
 function resize(){const r=$('#app').getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);scale=cv.width/W;ctx.imageSmoothingEnabled=false}
@@ -99,95 +103,113 @@ const hash=(x,y)=>{const h=Math.imul((x*73856093)^(y*19349663),2654435761)>>>0;r
 const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>v/16);
 const hex=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
 
-/* ====================== 도트 스프라이트 ====================== */
-// 글자 하나 = 픽셀 하나. 팔레트 글자 → 색, '.' = 투명
-const UPPER=[
-"......hhhh......",
-".....hhhhhh.....",
-"....hhhhhhhh....",
-"....hhsssshh....",
-"....hsessesh....",
-"....sssssssS....",
-".....sssssS.....",
-"......sSSs......",
-"....ccwwwwcc....",
-"...cccwllwccC...",
-"..ccccclllcccC..",
-"..cccccclccccC..",
-"..sccccclcccCs..",
-"..scccccccccCs..",
-"..scccccccccCs..",
-"..SccccccccccS..",
-"..ss.cccccC.ss..",
-".....bbbbbb.....",
-".....pppppP.....",
-];
-const LEGS={
- A:[".....pp..PP.....",".....pp..PP.....",".....pp..PP.....",".....pp..PP.....",".....pp..PP.....",".....pp..PP.....",".....pp..PP.....",".....pp..PP.....",".....pp..PP.....","....kkk..kkk...."],
- B:[".....pp..PP.....","....pp....PP....","....pp....PP....","...pp......PP...","...pp......PP...","...pp......PP...","..pp........PP..","..pp........PP..","..pp........PP..",".kkk........kkk."],
- C:[".....pp..PP.....",".....pp...PP....","....pp....PP....","....pp.....PP...","...pp......PP...","...pp.......PP..","...pp.......PP..","..pp........PP..","..pp.........PP.",".kkk.........kkk"]
-};
-const GHOST=[
-"......hhhh......",
-".....hhhhhh.....",
-"....hhhhhhhh....",
-"....hhhhhhhh....",
-"....hhhfhhhh....",
-"....hhhfehhh....",
-"....hhhffhhh....",
-"...hhhhfhhhhh...",
-"...hhhwwwhhhh...",
-"...hhwwwwwwhh...",
-"..ahhwwwwwwhha..",
-"..ahhwwwwwwwha..",
-"..ahwwwwwwwwha..",
-"..awwwwwwwwwwa..",
-"..awwwwwwwwwWa..",
-"..awwwwwwwwwWa..",
-"..AwwwwwwwwwWA..",
-"..AwwwwwwwwwWA..",
-"...wwwwwwwwwW...",
-"...wwwwwwwwwW...",
-"..wwwwwwwwwwWW..",
-"..wwwwwwwwwwWW..",
-"..wwwwwwwwwwwW..",
-".wwwwwwwwwwwwWW.",
-".wwwwwwwwwwwwwW.",
-".ww.wwwwww.www..",
-".w..ww.www..w...",
-"....w...w.......",
-];
-const GHOST_HEM2=[".www.wwwww.ww...","..w..www..w.w...",".....w....w....."];
+/* ====================== 인물 도트 (한 픽셀씩 칠하는 48×112 스프라이트) ====================== */
+const SW=48,SH=112,GH=116;
+const SKINS=[[216,168,132],[204,150,112],[228,186,154]];
+const PANTS=[[40,42,50],[54,50,46],[30,33,42],[62,66,74]];
 const LOOKS={
-  shirt:{c:'#d8d6cf',C:'#a3a19a',w:'#f1f0ea',l:'#7a2c2c'},
-  suit:{c:'#2b3345',C:'#1b2130',w:'#d8d6cf',l:'#8a2f2f'},
-  hoodie:{c:'#55606f',C:'#3b4450',w:'#55606f',l:'#c9c9c9'},
-  guard:{c:'#2f4060',C:'#212e47',w:'#cfd3d8',l:'#b8a14a'},
-  bioadd:{c:'#d8d6cf',C:'#a3a19a',w:'#f1f0ea',l:'#ffd23f'}
+  shirt:{main:[214,212,204],acc:[122,44,44],kind:'shirt'},
+  suit:{main:[44,52,70],acc:[150,46,46],kind:'suit'},
+  hoodie:{main:[86,96,112],acc:[225,225,225],kind:'hoodie'},
+  guard:{main:[47,64,96],acc:[204,176,84],kind:'guard'},
+  bioadd:{main:[214,212,204],acc:[255,210,63],kind:'bioadd'}
 };
 const HAIRS=['#1b1410','#2a1d14','#3a2c22','#0e0e10','#4a3b30'];
+const HSTYLES=['short','part','long','buzz'];
 const SPR=new Map();
-function paint(rows,pal,shade){
-  const w=Math.max(...rows.map(r=>r.length)),h=rows.length,c=document.createElement('canvas');c.width=w;c.height=h;
-  const x=c.getContext('2d'),im=x.createImageData(w,h);
-  rows.forEach((r,y)=>{for(let i=0;i<r.length;i++){const k=r[i];if(k==='.'||!pal[k])continue;const [R,G,B]=hex(pal[k]),o=(y*w+i)*4;im.data[o]=R*shade;im.data[o+1]=G*shade;im.data[o+2]=B*shade;im.data[o+3]=255}});
-  x.putImageData(im,0,0);return c;
+const segDist=(px,py,ax,ay,bx_,by_)=>{const vx=bx_-ax,vy=by_-ay,wx=px-ax,wy=py-ay,t=clamp((wx*vx+wy*vy)/(vx*vx+vy*vy||1),0,1),dx=wx-vx*t,dy=wy-vy*t;return [Math.sqrt(dx*dx+dy*dy),t]};
+function canvasImg(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');return {c,x,im:x.createImageData(w,h)}}
+function painter(im,w){const d=im.data;return (u,v,col,k=1,a=255)=>{u=Math.round(u);v=Math.round(v);if(u<0||v<0||u>=w||v>=im.height)return;const i=(v*w+u)*4;d[i]=clamp(col[0]*k,0,255);d[i+1]=clamp(col[1]*k,0,255);d[i+2]=clamp(col[2]*k,0,255);d[i+3]=a}}
+// 가장자리 픽셀을 어둡게 → 도트 외곽선
+function outline(im,w,h){const d=im.data,a=new Uint8Array(w*h);for(let i=0;i<w*h;i++)a[i]=d[i*4+3]>40?1:0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!a[i])continue;if(x===0||y===0||x===w-1||y===h-1||!a[i-1]||!a[i+1]||!a[i-w]||!a[i+w]){d[i*4]*=.5;d[i*4+1]*=.5;d[i*4+2]*=.5}}}
+
+function paintHuman(o){
+  const {c,x,im}=canvasImg(SW,SH),put=painter(im,SW),L=LOOKS[o.look],hair=hex(o.hair),pants=PANTS[o.pants],f=o.frame;
+  const skin=o.dis>=0?[170,180,168]:SKINS[o.skin];
+  const n=(u,v)=>hash(u*7+o.seed,v*13+o.seed*3);
+  // 다리: 걷기 = 한쪽 무릎을 들고, 뛰기 = 크게 든다
+  const liftOf=i=>o.run?((f%2===i)?15:2):(((f===1&&i===0)||(f===3&&i===1))?7:0);
+  [0,1].forEach(i=>{const sx=i?1:-1,hx=24+sx*5,top=57,lf=liftOf(i),bot=105-lf,kx=hx+sx*(lf?2.5:.8);
+    for(let v=top;v<=bot;v++){const t=(v-top)/(bot-top),cxl=lerp(hx,kx,t),hw=lerp(4.4,3.2,t);
+      for(let u=Math.floor(cxl-hw);u<=Math.ceil(cxl+hw);u++){const r=(u-cxl)/hw;if(Math.abs(r)>1)continue;let k=1.05-.28*r*r-(r>.3?.1:0);
+        if(lf&&Math.abs(v-(top+bot)/2)<1.2)k*=.7;if(Math.abs(u-cxl)<.6&&v>top+4)k*=1.12;if(n(u,v)>.93)k*=.86;put(u,v,pants,k)}}
+    for(let v=bot-1;v<=bot+6;v++)for(let u=Math.floor(kx-5.5);u<=Math.ceil(kx+5.5);u++){const e=((u-kx)/5.6)**2+((v-(bot+2.5))/3.6)**2;if(e<=1)put(u,v,[26,24,24],v<bot+1?1.8:(u<kx?1.35:1))}
+  });
+  // 몸통
+  const hwT=v=>v<24?lerp(9,13.6,(v-20)/4):lerp(13.6,10.6,(v-24)/34);
+  for(let v=20;v<=58;v++){const hw=hwT(v);for(let u=Math.floor(24-hw);u<=Math.ceil(24+hw);u++){const r=(u-24)/hw;if(Math.abs(r)>1)continue;
+    const du=Math.abs(u-24);let col=L.main,k=1.08-.34*r*r-(r>.25?.08:0);
+    if(n(u,(v/3)|0)>.9&&Math.abs(r)>.3)k*=.85;                       // 주름
+    if(L.kind==='suit'){const vw=Math.max(0,(38-v)*.45);
+      if(du<vw){col=[228,226,220];k=1.02-.1*r*r;if(du<=1&&v>22){col=L.acc;k=du<.5?1.1:.9}}
+      else if(Math.abs(du-vw)<1.3&&v<40)k*=1.3;
+      if((v===44||v===50)&&du<1)col=[205,195,150];
+      if(u>=29&&u<=32&&v===30)col=[228,226,220];}                   // 가슴 포켓치프
+    else if(L.kind==='shirt'||L.kind==='bioadd'){
+      if(v<25&&du<6&&du>(v-20)*.7)k*=1.15;                            // 칼라
+      if(L.kind==='shirt'&&du<=1&&v>21&&v<47){col=L.acc;k=v<24?1.2:(u>24?.85:1)}
+      if(L.kind==='bioadd'){const lx=lerp(6,1,(v-21)/17);if(v>20&&v<39&&Math.abs(du-lx)<.8){col=L.acc;k=1}if(v>=38&&v<=46&&du<=3){col=v<=40?[40,90,170]:[242,242,236];k=1}}
+      if(du<.6&&v>26&&v%5===0)col=[176,174,166];
+      if(u>=14&&u<=19&&v>=29&&v<=35&&(u===14||u===19||v===35))k*=.8;}
+    else if(L.kind==='hoodie'){if(v<24)k*=.78;if((u===22||u===26)&&v>=23&&v<=34){col=L.acc;k=1}if(v>=44&&v<=55&&du<8&&(v===44||du>=7))k*=.72}
+    else if(L.kind==='guard'){if(u>=15&&u<=18&&v>=28&&v<=31){col=L.acc;k=1.15}if(v<25&&Math.abs(r)>.72){col=L.acc;k=.85}if(du<.6&&v>24&&v%5===0)col=[205,195,150];if(u>=29&&u<=33&&v===29)col=[200,200,205]}
+    put(u,v,col,k)}}
+  for(let u=13;u<=35;u++){put(u,56,[22,22,24]);put(u,57,[22,22,24],.85)}for(let u=22;u<=26;u++)put(u,56,[196,176,96]);
+  // 팔: 걸을 때 반대쪽으로 흔든다
+  [0,1].forEach(i=>{const sx=i?1:-1,sw=(o.run?(f%2?1:-1):[0,1,0,-1][f])*sx,ax=24+sx*12.5,ay=23,hx=24+sx*(15.5-sw*1.6),hy=58-sw*(o.run?10:4)+(o.dis>=2&&i?4:0);
+    for(let v=ay-3;v<=hy+4;v++)for(let u=Math.floor(Math.min(ax,hx)-4);u<=Math.ceil(Math.max(ax,hx)+4);u++){const [dd,t]=segDist(u,v,ax,ay,hx,hy),w=lerp(3.5,2.7,t);if(dd>w)continue;
+      const se=L.kind==='hoodie'||L.kind==='suit'?.94:.88;put(u,v,t<se?L.main:skin,1.05-.32*(dd/w)**2-(sx>0?.08:0))}
+    for(let v=hy-1;v<=hy+5;v++)for(let u=Math.floor(hx-2.8);u<=Math.ceil(hx+2.8);u++){if(((u-hx)/2.8)**2+((v-hy-1.8)/3.2)**2<=1)put(u,v,skin,v>hy+3?.82:1)}
+  });
+  // 목 · 머리 (사람인 척하는 귀신은 고개가 기운다)
+  const tilt=o.dis>=1?o.dis*2:0;
+  for(let v=15;v<=21;v++)for(let u=21;u<=27;u++)put(u+tilt/2,v,skin,.8-(u>25?.08:0));
+  const hcx=24+tilt,hcy=10+(tilt?1:0),rx=7.6,ry=9.6;
+  if(o.style==='long')for(let v=hcy;v<=hcy+17;v++)for(let u=hcx-11;u<=hcx+11;u++){const du=Math.abs(u-hcx);if(du>=6&&du<=10.5-(v-hcy)*.15)put(u,v,hair,.7+.35*n(u,v>>2))}
+  [-1,1].forEach(s=>{for(let v=hcy-1;v<=hcy+3;v++)put(hcx+s*8,v,skin,.82)});
+  for(let v=Math.floor(hcy-ry);v<=hcy+ry;v++)for(let u=Math.floor(hcx-rx);u<=hcx+rx;u++){const e=((u-hcx)/rx)**2+((v-hcy)/ry)**2;if(e>1)continue;let k=1.06-.2*((u-hcx)/rx)-.12*e;if(v>hcy+6)k*=.92;put(u,v,skin,k)}
+  const ey=hcy+1,eyeC=o.dis>=2?[255,40,40]:[26,22,22];
+  [[-4,-3],[3,4]].forEach(([a,b])=>{for(let u=hcx+a-1;u<=hcx+b+1;u++)put(u,ey-2,hair,.9);put(hcx+a,ey,eyeC);put(hcx+b,ey,eyeC);
+    if(o.dis<0){put(hcx+a-1,ey,[236,232,226]);put(hcx+b+1,ey,[236,232,226])}
+    for(let u=hcx+a-1;u<=hcx+b+1;u++)put(u,ey+1,skin,o.dis>=0?.5:.86)});
+  put(hcx,ey+2,skin,.86);put(hcx,ey+3,skin,.8);put(hcx-1,ey+4,skin,.72);put(hcx+1,ey+4,skin,.72);
+  if(o.run){for(let u=hcx-2;u<=hcx+2;u++)for(let v=ey+6;v<=ey+8;v++)put(u,v,[60,20,20])}
+  else{for(let u=hcx-2;u<=hcx+2;u++)put(u,ey+6,o.dis>=0?[90,70,70]:[150,84,76]);for(let u=hcx-1;u<=hcx+1;u++)put(u,ey+7,skin,.9)}
+  if(o.glasses){[[-6,-1],[1,6]].forEach(([a,b])=>{for(let u=hcx+a;u<=hcx+b;u++){put(u,ey-1,[30,30,32]);put(u,ey+2,[30,30,32])}put(hcx+a,ey,[30,30,32]);put(hcx+a,ey+1,[30,30,32]);put(hcx+b,ey,[30,30,32]);put(hcx+b,ey+1,[30,30,32])});put(hcx,ey,[30,30,32])}
+  if(L.kind==='guard'){
+    for(let v=hcy-ry-2;v<=hcy-4;v++)for(let u=Math.floor(hcx-rx-1);u<=hcx+rx+1;u++){if(((u-hcx)/(rx+1))**2+((v-hcy+3)/(ry-2))**2<=1)put(u,v,[40,54,84],1-.15*((u-hcx)/rx))}
+    for(let u=Math.floor(hcx-rx-2);u<=hcx+rx+2;u++){put(u,hcy-4,[20,24,32]);put(u,hcy-3,[20,24,32],.8)}put(hcx,hcy-7,[204,176,84]);put(hcx+1,hcy-7,[204,176,84]);
+  }else for(let v=Math.floor(hcy-ry-1);v<=hcy+3;v++)for(let u=Math.floor(hcx-rx-1);u<=hcx+rx+1;u++){
+    const e=((u-hcx)/(rx+1))**2+((v-hcy+.5)/(ry+1))**2;if(e>1)continue;const du=Math.abs(u-hcx);
+    let isH=o.style==='buzz'?v<hcy-5:(v<hcy-4||(du>=rx-1.5&&v<hcy+1)||(v<hcy-2&&n(u,0)>.45));
+    if(!isH)continue;let k=.78+.38*n(u,(v/2)|0);if(v<=hcy-ry+1)k*=1.15;if(o.style==='part'&&u===hcx-3&&v<hcy-4)k=1.45;put(u,v,hair,k)}
+  outline(im,SW,SH);x.putImageData(im,0,0);return c;
 }
-const SHADES=[.22,.38,.55,.74,.95,1.15];
-// 사람 (사람인 척하는 귀신 dis: 0 창백 · 1 고개 기울기 · 2 빨간 눈)
-function human(look,hair,leg,shade,dis){
-  const key=['h',look,hair,leg,shade,dis].join();if(SPR.has(key))return SPR.get(key);
-  let up=UPPER.slice();
-  if(dis>=1)up=up.map((r,i)=>i<8?('.'.repeat(dis)+r).slice(0,16):r);
-  const pal=Object.assign({h:hair,s:'#d8a07a',S:'#b07a58',e:'#1a1a1a',p:'#2a2c33',P:'#1c1d22',b:'#121212',k:'#0f0f0f'},LOOKS[look]);
-  if(dis>=0){pal.s='#aeb5ab';pal.S='#8d948c';if(dis>=2)pal.e='#ff2626'}
-  const c=paint(up.concat(LEGS[leg]),pal,SHADES[shade]);SPR.set(key,c);return c;
+function paintGhost(frame,red){
+  const {c,x,im}=canvasImg(SW,GH),put=painter(im,SW),n=(u,v)=>hash(u*11+3,v*17+5),pale=[226,230,222];
+  // 흰 원피스 (아래로 갈수록 투명, 밑단 너덜)
+  for(let v=22;v<=113;v++){const hw=lerp(11,18,(v-22)/80);for(let u=Math.floor(24-hw);u<=Math.ceil(24+hw);u++){const r=(u-24)/hw;if(Math.abs(r)>1)continue;
+    const hem=100+Math.floor(n(u,frame*5)*12)-(frame?(u%3)*2:0);if(v>hem)continue;
+    let k=1.02-.26*r*r+.07*Math.sin(u*.9+v*.05)-(r>.3?.06:0),col=pale;
+    if(n((u/2)|0,(v/3)|0)>.94)col=[168,150,122];
+    put(u,v,col,k,v>78?Math.max(50,255-(v-78)*6):255)}}
+  // 가늘고 긴 팔, 뼈마디 손가락
+  [-1,1].forEach(s=>{const ax=24+s*12,ay=26,hx=24+s*13.8,hy=76;
+    for(let v=ay;v<=hy+2;v++)for(let u=Math.floor(Math.min(ax,hx)-3);u<=Math.ceil(Math.max(ax,hx)+3);u++){const [dd]=segDist(u,v,ax,ay,hx,hy);if(dd<=2.1)put(u,v,[206,211,203],1-.28*(dd/2.1))}
+    for(let k=-1;k<=1;k++)for(let v=hy;v<=hy+8;v++)put(hx+k*1.3,v,[182,186,178],v>hy+6?.45:.9)});
+  // 얼굴 (머리카락 틈으로만 보인다)
+  for(let v=1;v<=22;v++)for(let u=16;u<=32;u++)if(((u-24)/7.5)**2+((v-11)/9.5)**2<=1)put(u,v,[200,206,198],.95);
+  // 얼굴을 덮은 긴 머리
+  for(let v=0;v<=68;v++)for(let u=9;u<=39;u++){const du=u-24,hw=v<11?Math.sqrt(Math.max(0,1-((v-11)/11)**2))*9.2:lerp(9.2,12.4,Math.min(1,(v-11)/20))-Math.max(0,v-40)*.12;
+    if(Math.abs(du)>hw)continue;if(v>48+Math.floor(n(u,7)*20))continue;
+    if(u>=23&&u<=25&&v>=7&&v<=24&&!(u===23&&v>18))continue;
+    let k=.5+.6*n(u,(v/4)|0);if(u%3===0)k*=1.35;put(u,v,[14,14,22],k)}
+  put(25,12,red?[255,40,40]:[238,234,224]);put(25,13,red?[140,18,18]:[110,110,110]);if(red)put(24,12,[255,120,120]);
+  outline(im,SW,GH);x.putImageData(im,0,0);return c;
 }
-function ghost(frame,red,shade){
-  const key=['g',frame,red,shade].join();if(SPR.has(key))return SPR.get(key);
-  const rows=frame?GHOST.slice(0,25).concat(GHOST_HEM2):GHOST;
-  const c=paint(rows,{h:'#060608',f:'#cfd3cc',e:red?'#ff2a2a':'#f2eee4',w:'#e3e6df',W:'#b9bdb6',a:'#d3d7d0',A:'#a9ada6'},SHADES[shade]);SPR.set(key,c);return c;
-}
+function humanSpr(e,frame,dis){const key=['h',e.look,e.hair,e.style,e.skin,e.pants,e.glasses,e.seed,frame,!!e.run,dis].join();if(!SPR.has(key))SPR.set(key,paintHuman({look:e.look,hair:e.hair,style:e.style,skin:e.skin,pants:e.pants,glasses:e.glasses,seed:e.seed,frame,run:!!e.run,dis}));return SPR.get(key)}
+function ghostSpr(frame,red){const key='g'+frame+red;if(!SPR.has(key))SPR.set(key,paintGhost(frame,red));return SPR.get(key)}
 
 /* ====================== 복도 (광선 투사 도트 렌더) ====================== */
 const N=AW*AH;
@@ -316,7 +338,7 @@ function buildInterior(){
 }
 // 3×5 숫자 글꼴 (층 표시창)
 const DIG={0:'111101101101111',1:'010110010010111',2:'111001111100111',3:'111001111001111',4:'101101111001001',5:'111100111001111',6:'111100111101111',7:'111001001001001',8:'111101111101111',9:'111101111001111'};
-function digit(ch,x,y,s,on,off){const p=DIG[ch],q=DIG[8];for(let i=0;i<15;i++){const cx=x+(i%3)*s,cy=y+Math.floor(i/3)*s;if(p&&p[i]==='1'){bx.fillStyle=on;bx.fillRect(cx,cy,s-1,s-1)}else if(q[i]==='1'){bx.fillStyle=off;bx.fillRect(cx,cy,s-1,s-1)}}}
+function digit(ch,x,y,s,on,off){const p=DIG[ch],q=DIG[8];for(let i=0;i<15;i++){const cx=x+(i%3)*s,cy=y+Math.floor(i/3)*s;if(p&&p[i]==='1'){ix.fillStyle=on;ix.fillRect(cx,cy,s-1,s-1)}else if(q[i]==='1'){ix.fillStyle=off;ix.fillRect(cx,cy,s-1,s-1)}}}
 
 /* ====================== 소리 ====================== */
 let AC=null,master=null,muted=false,drone=null,hum=null;
@@ -361,7 +383,7 @@ function planFloor(){
     d+=rnd(1.2,2.4);}
   return ents;
 }
-function person(type,o){return Object.assign({type,z:1.02,x:rnd(-.35,.35),phase:rnd(0,6),look:pick(['shirt','hoodie','suit','guard']),hair:pick(HAIRS),gone:false,in:false,lastStep:0},o)}
+function person(type,o){return Object.assign({type,z:1.02,x:rnd(-.35,.35),phase:rnd(0,6),look:pick(['shirt','hoodie','suit','guard','shirt']),hair:pick(HAIRS),style:pick(HSTYLES),skin:Math.floor(rnd(0,3)),pants:Math.floor(rnd(0,4)),glasses:Math.random()<.28,seed:Math.floor(rnd(1,999)),gone:false,in:false,lastStep:0},o)}
 function pressClose(){
   if(S!=='play'||G.ended)return;initAudio();
   const b=$('#close');b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),120);
@@ -418,60 +440,59 @@ function finish(){G.ended='win';if(G.saved>best){best=G.saved;try{localStorage.s
 function drawEnt(e){
   if(e.delay>0||e.in||e.gone)return;
   const zw=worldZ(e),sc=FOC/zw,foot=CY+EYE*sc,hPx=1.72*sc,x=CX+e.x*HALF*.7*sc;
-  const p=clamp(1-e.z,0,1),lum=lightAt(zw)*G.dark,shade=clamp(Math.round(lum*4.2),0,5);
+  const p=clamp(1-e.z,0,1);let lum=lightAt(zw)*G.dark;
+  const ghostly=e.type==='ghost'&&!e.disguise;
   let spr;
-  if(e.type==='ghost'&&!e.disguise)spr=ghost(Math.sin(G.t*6+e.phase)>0?1:0,p>.7,Math.max(3,shade));
-  else{
-    const leg=['A','B','A','C'][Math.floor(e.phase/Math.PI*2)%4];
-    const dis=e.disguise?(p>.62?2:p>.45?1:0):-1;
-    spr=human(e.look,e.hair,e.run?(Math.sin(e.phase)>0?'B':'C'):leg,shade,dis);
-  }
-  const w=Math.max(1,Math.round(spr.width*hPx/spr.height)),h=Math.max(1,Math.round(hPx));
-  let y=Math.round(foot-h);
-  if(e.type==='ghost'&&!e.disguise){y-=Math.round(sc*.08+Math.sin(G.t*2+e.phase)*sc*.03);bx.globalAlpha=.75+.25*Math.sin(G.t*19+e.phase)}
+  if(ghostly){spr=ghostSpr(Math.sin(G.t*6+e.phase)>0?1:0,p>.7);lum=Math.max(lum,.55)}
+  else spr=humanSpr(e,e.run?(Math.sin(e.phase)>0?0:1):Math.floor(e.phase/Math.PI*2)%4,e.disguise?(p>.62?2:p>.45?1:0):-1);
+  const h=Math.max(2,Math.round(hPx*2*(spr.height/SH))),w=Math.max(1,Math.round(spr.width*h/spr.height));
+  let X=Math.round(x*2-w/2),Y=Math.round(foot*2-h);
+  if(ghostly)Y-=Math.round(sc*.16+Math.sin(G.t*2+e.phase)*sc*.06);
   else if(e.type==='human'){ // 그림자: 사람만
-    bx.fillStyle='rgba(0,0,0,.5)';const sw=Math.round(w*.9),sh=Math.max(1,Math.round(w*.12));
-    bx.fillRect(Math.round(x-sw/2),Math.round(foot-sh/2),sw,sh);bx.fillRect(Math.round(x-sw/2)+1,Math.round(foot-sh/2)-1,Math.max(1,sw-2),sh+2);
+    const sw=Math.round(w*.85),sh=Math.max(2,Math.round(w*.1));ex.fillStyle='rgba(0,0,0,.5)';
+    ex.beginPath();ex.ellipse(Math.round(x*2),Math.round(foot*2),sw/2,sh/2,0,0,Math.PI*2);ex.fill();
   }
-  bx.drawImage(spr,Math.round(x-w/2),y,w,h);bx.globalAlpha=1;
+  // 서 있는 자리의 조명만큼 어둡게
+  tmp.width=w;tmp.height=h;tx.imageSmoothingEnabled=false;tx.drawImage(spr,0,0,w,h);
+  tx.globalCompositeOperation='source-atop';tx.fillStyle=`rgba(4,6,8,${clamp(1-lum*1.08,0,.88)})`;tx.fillRect(0,0,w,h);tx.globalCompositeOperation='source-over';
+  ex.globalAlpha=ghostly?.78+.22*Math.sin(G.t*19+e.phase):1;ex.drawImage(tmp,X,Y);ex.globalAlpha=1;
 }
 function draw(){
-  bx.setTransform(1,0,0,1,0,0);bx.fillStyle='#000';bx.fillRect(0,0,LW,LH);
+  bx.fillStyle='#000';bx.fillRect(0,0,LW,LH);
   if(!INTERIOR)buildInterior();
+  ex.clearRect(0,0,W,H);
   if(G){
     if(corridorFloor!==G.floor)buildCorridor(G.floor);
     renderCorridor(G.dark);
-    bx.save();bx.beginPath();bx.rect(AX0,AY0,AW,AH);bx.clip();
+    ex.save();ex.beginPath();ex.rect(AX0*2,AY0*2,AW*2,AH*2);ex.clip();
     G.ents.filter(e=>!e.in&&!e.gone&&e.delay<=0).sort((a,b)=>b.z-a.z).forEach(drawEnt);
-    bx.restore();
+    ex.restore();
   }else{if(corridorFloor<0)buildCorridor(CFG.top);renderCorridor(.75)}
   // 엘리베이터 안 + 문
-  bx.drawImage(INTERIOR,0,0);
+  ix.clearRect(0,0,LW,LH);ix.drawImage(INTERIOR,0,0);
   const g=G?G.door:1,half=AW/2,cover=Math.round(half*(1-g));
-  if(cover>0){bx.drawImage(DOORL,half-cover,0,cover,AH,AX0,AY0,cover,AH);bx.drawImage(DOORR,0,0,cover,AH,AX1-cover,AY0,cover,AH)}
-  // 층 표시
+  if(cover>0){ix.drawImage(DOORL,half-cover,0,cover,AH,AX0,AY0,cover,AH);ix.drawImage(DOORR,0,0,cover,AH,AX1-cover,AY0,cover,AH)}
   const f=G?(G.doorState==='riding'?G.shown:G.floor):CFG.top,str=String(f).padStart(2,' ');
   digit(str[0]===' '?null:str[0],70,24,4,'#ffb347','#2a1606');digit(str[1],86,24,4,'#ffb347','#2a1606');
-  if(G&&G.doorState==='riding'&&(G.t*4|0)%2){bx.fillStyle='#ffb347';for(let i=0;i<4;i++){bx.fillRect(104+i,28+i,1,1);bx.fillRect(110-i,28+i,1,1)}bx.fillRect(107,31,1,1)}
-  // 현재 층 버튼 불
-  if(G&&G.floor<=20){const r=Math.floor((G.floor-1)/2);bx.fillStyle='#ffb347';bx.fillRect(162+((G.floor-1)%2)*8,76+(9-r)*11,5,5)}
-  if(G&&G.dark<1){bx.fillStyle=`rgba(0,0,0,${(1-G.dark)*1.4})`;bx.fillRect(0,0,LW,LH)}
-  bx.drawImage(VIGNETTE,0,0);
-  // 화면에 옮기기 (2배 도트)
+  if(G&&G.doorState==='riding'&&(G.t*4|0)%2){ix.fillStyle='#ffb347';for(let i=0;i<4;i++){ix.fillRect(104+i,28+i,1,1);ix.fillRect(110-i,28+i,1,1)}ix.fillRect(107,31,1,1)}
+  if(G&&G.floor<=20){const r=Math.floor((G.floor-1)/2);ix.fillStyle='#ffb347';ix.fillRect(162+((G.floor-1)%2)*8,76+(9-r)*11,5,5)}
+  // 화면에 합치기: 복도(도트) → 인물(2배 도트) → 엘리베이터 안
   ctx.setTransform(scale,0,0,scale,0,0);ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(buf,G&&G.dark<.85?rnd(-2,2):0,0,W,H);
+  const jit=G&&G.dark<.85?Math.round(rnd(-2,2)):0;
+  ctx.drawImage(buf,jit,0,W,H);ctx.drawImage(ebuf,jit,0);ctx.drawImage(ibuf,0,0,W,H);
+  if(G&&G.dark<1){ctx.fillStyle=`rgba(0,0,0,${(1-G.dark)*1.4})`;ctx.fillRect(0,0,W,H)}
+  ctx.drawImage(VIGNETTE,0,0,W,H);
   if(G&&G.ended==='ghost')jumpscare();
   ctx.fillStyle='rgba(0,0,0,.14)';for(let y=0;y<H;y+=2)ctx.fillRect(0,y,W,.7);
   ctx.fillStyle='rgba(255,255,255,.03)';for(let i=0;i<40;i++)ctx.fillRect(Math.random()*W|0,Math.random()*H|0,1,1);
-  // 인원 · 안내
   ctx.fillStyle='#e9e4da';ctx.font='26px VT323, monospace';ctx.textAlign='left';
   ctx.fillText('RESCUE '+String(G?G.saved:0).padStart(2,'0')+'/'+CFG.max,14,H-30);
   if(G&&G.hintT>0){ctx.globalAlpha=clamp(G.hintT*2,0,1);ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,AY1*2-40,W,30);ctx.fillStyle='#e9e4da';ctx.font='13px "Noto Sans KR"';ctx.textAlign='center';ctx.fillText(G.hint,W/2,AY1*2-20);ctx.globalAlpha=1}
 }
 function jumpscare(){
   const t=G.scare;ctx.fillStyle=`rgba(110,0,0,${.55*clamp(t,0,1)})`;ctx.fillRect(0,0,W,H);
-  const g=ghost(0,true,5),s=20+(2.4-t)*6;ctx.save();ctx.translate(W/2+rnd(-8,8),H*.42+rnd(-8,8));
-  ctx.drawImage(g,0,0,16,12,-8*s,-6*s,16*s,12*s);ctx.restore();
+  const g=ghostSpr(0,true),s=9+(2.4-t)*3;ctx.save();ctx.translate(W/2+rnd(-8,8),H*.4+rnd(-8,8));
+  ctx.drawImage(g,8,0,32,30,-16*s,-15*s,32*s,30*s);ctx.restore();
 }
 
 /* ====================== 화면 ====================== */
