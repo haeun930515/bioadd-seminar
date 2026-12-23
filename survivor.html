@@ -56,7 +56,7 @@ h2{font-family:'Black Han Sans',sans-serif;font-size:clamp(26px,4.4vw,44px);marg
   <div class="row" id="picks"></div>
   <div class="how">
     <b>이동</b> WASD · 방향키 · 화면을 누르고 끌기 &nbsp;|&nbsp; 공격은 자동 &nbsp;|&nbsp; <b>P</b> 일시정지<br>
-    <span class="g">조력자</span> 지도에 나타나는 동료에게 닿으면 합류합니다 — <b>디자인팀</b>(컨펌 요청하며 졸졸), <b>남윤성 실장</b>(튼튼한 방패), <b>김지만 이사</b>(약봉투 두 번 던지고 쓰러짐, 또 출근하심)<br>
+    <span class="g">조력자</span> 지도에 나타나는 동료에게 닿으면 합류합니다 — <b>디자인팀</b>(컨펌 요청하며 졸졸), <b>남윤성 실장</b>(러닝하며 알아서 싸우는 튼튼한 조력자), <b>김지만 이사</b>(약봉투 두 번 던지고 쓰러짐, 또 출근하심)<br>
     <span class="g">엘리베이터</span> 2분마다 문이 열립니다. 타면 한 층 위로 올라가며 주변이 정리되고 체력이 찹니다.<br>
     <b>증거 자료</b>를 모아 레벨업 → 명함·시안·키오스크 등 무기를 고르세요. 10:00에 <span class="r">불법병원 원장</span>이 나타납니다.
   </div>
@@ -322,16 +322,33 @@ function fireWeapons(dt){
 }
 
 /* ====================== 조력자 ====================== */
+// 남윤성 실장: 혼자 달리며 가까운 적 무리로 돌진, 없으면 팀장 주변을 크게 돌며 러닝
+function runner(m,dt){
+  m.seek-=dt;
+  const far=Math.hypot(m.x-P.x,m.y-P.y);
+  if(m.seek<=0||!m.tgt||m.tgt.dead){m.seek=.8;m.tgt=null;
+    if(far<480){let best=null,bs=-1;for(const e of G.en){if(e.dead||e.boss)continue;const dp=Math.hypot(e.x-P.x,e.y-P.y);if(dp>420)continue;const dm=Math.hypot(e.x-m.x,e.y-m.y);
+      // 팀장에게 가까운 적, 그리고 실장 가까이 있는 적을 우선
+      const sc=600-dp*.8-dm*.6+(e.elite?160:0);if(sc>bs){bs=sc;best=e}}m.tgt=best}}
+  let tx,ty;
+  if(m.tgt&&far<520){tx=m.tgt.x;ty=m.tgt.y}
+  else{m.orb=(m.orb||Math.random()*6.28)+dt*.9;tx=P.x+Math.cos(m.orb)*170;ty=P.y+Math.sin(m.orb)*110}
+  const dx=tx-m.x,dy=ty-m.y,d=Math.hypot(dx,dy)||1,v=far>520?330:225;
+  if(d>8){m.x+=dx/d*v*dt;m.y+=dy/d*v*dt;m.walk+=dt*v/11;if(Math.abs(dx)>1)m.face=dx>0?1:-1;m.running=1}else m.running=0;
+  m.sweat=(m.sweat||0)-dt;if(m.running&&m.sweat<=0){m.sweat=.25;if(G.parts.length<480)G.parts.push({x:m.x+rnd(-8,8),y:m.y-60,vx:rnd(-40,40),vy:rnd(-120,-60),t:.45,T:.45,c:'#9fd8ff',s:4});G.fx.push({k:'dust',x:m.x-dx/d*10,y:m.y,vx:-dx/d*18,vy:-4,r:9,c:'180,170,160',t:.35,T:.35})}
+}
 function allyUpdate(dt,sp){
+  let fi=0;
   G.allies.forEach((m,i)=>{
-    const T=G.trail[Math.max(0,G.trail.length-1-(i+1)*(m.role==='design'?8:12))]||[P.x,P.y];const dx=T[0]-m.x,dy=T[1]-m.y,d=Math.hypot(dx,dy);
-    if(d>2){const v=Math.min(d*6,sp*(m.role==='design'?1.5:1.3));m.x+=dx/d*v*dt;m.y+=dy/d*v*dt;m.walk+=dt*v/16;if(Math.abs(dx)>1)m.face=dx>0?1:-1}
+    if(m.role==='tank'){runner(m,dt);}else{fi++;
+    const T=G.trail[Math.max(0,G.trail.length-1-fi*(m.role==='design'?8:12))]||[P.x,P.y];const dx=T[0]-m.x,dy=T[1]-m.y,d=Math.hypot(dx,dy);
+    if(d>2){const v=Math.min(d*6,sp*(m.role==='design'?1.5:1.3));m.x+=dx/d*v*dt;m.y+=dy/d*v*dt;m.walk+=dt*v/16;if(Math.abs(dx)>1)m.face=dx>0?1:-1}}
     m.inv-=dt;m.cd-=dt;if(m.bubT>0)m.bubT-=dt;
     // 공격
     if(m.role==='design'){if(m.cd<=0){const t=nearest(m.x,m.y,1,300)[0];if(t){m.cd=1.25;const a=Math.atan2(t.y-t.h*.45-(m.y-20),t.x-m.x);shoot({k:'draft',x:m.x,y:m.y-20,vx:Math.cos(a)*380,vy:Math.sin(a)*380,life:.9,dmg:4*allyMul(),pierce:1,r:18,spin:5,small:1,col:'#ff6b9a'})}}
       m.talk-=dt;if(m.talk<=0){m.talk=rnd(5,9);bubble(m,pick(CONFIRM),2.4);SFX.pop()}}
-    if(m.role==='tank'){m.hp=Math.min(m.maxHp,m.hp+dt*3);if(m.cd<=0){let hit=0;for(const e of G.en)if(!e.dead&&(e.x-m.x)**2+(e.y-m.y)**2<(e.r+62)**2){hurtEnemy(e,22*allyMul(),e.x-m.x,e.y-m.y,300);hit++}if(hit){m.cd=.7;G.fx.push({k:'punch',x:m.x,y:m.y-30,t:.18})}else m.cd=.2}
-      m.talk-=dt;if(m.talk<=0){m.talk=rnd(9,14);bubble(m,pick(['제가 막겠습니다!','뒤는 맡기세요','팀장님 먼저 가세요!']),2.2)}}
+    if(m.role==='tank'){m.hp=Math.min(m.maxHp,m.hp+dt*3);if(m.cd<=0){let hit=0;for(const e of G.en)if(!e.dead&&(e.x-m.x)**2+(e.y-m.y)**2<(e.r+68)**2){hurtEnemy(e,24*allyMul(),e.x-m.x,e.y-m.y,320);hit++}if(hit){m.cd=.7;G.fx.push({k:'punch',x:m.x,y:m.y-30,t:.18})}else m.cd=.2}
+      m.talk-=dt;if(m.talk<=0){m.talk=rnd(7,12);bubble(m,pick(['러닝 중입니다!','오늘 10km 뛰고 갑니다','페이스 좋습니다!','뛰면서 처리하겠습니다','팀장님 걱정 마세요!','한 바퀴 더!']),2.2)}}
     if(m.role==='exec'&&!m.dying){if(m.cd<=0&&m.uses<2){const t=nearest(m.x,m.y,1,420)[0];if(t){m.uses++;m.cd=2.2;const a=Math.atan2(t.y-t.h*.45-(m.y-24),t.x-m.x);
         shoot({k:'med',x:m.x,y:m.y-24,vx:Math.cos(a)*420,vy:Math.sin(a)*420,life:1.4,dmg:70*allyMul(),pierce:1,r:26,spin:7,burst:90});SFX.throw();
         bubble(m,m.uses===1?'약… 받아라… 콜록':'마지막 약봉투다…',2);if(m.uses>=2)m.dying=1.8}}}
@@ -406,8 +423,8 @@ function update(dt){
   if(G.gems.length>420){const keep=G.gems.slice(-300),rest=G.gems.slice(0,-300);let v=0;rest.forEach(g=>v+=g.v||0);G.gems=keep;if(v)G.gems.push({x:P.x+rnd(-300,300),y:P.y+rnd(-200,200),v})}
   // 조력자 합류
   for(const w of G.waiting){w.t+=dt;w.ttl-=dt;if(w.ttl<=0){const a=Math.random()*6.28;w.x=P.x+Math.cos(a)*320;w.y=P.y+Math.sin(a)*320;w.ttl=60}
-    if(Math.hypot(w.x-P.x,w.y-P.y)<34){w.got=true;const hp=w.hp*P.allyHp*allyMul();G.allies.push({img:w.img,name:w.name,role:w.role,x:w.x,y:w.y,hp,maxHp:hp,cd:.5,walk:0,face:1,inv:0,talk:rnd(1,3),itemT:15,uses:0,dying:0});G.joined++;play('ding',{vol:.4,rate:1.3});
-      if(w.role==='design')say('디자인팀 합류! "컨펌부탁드립니다"',2.4);else if(w.role==='tank')say('남윤성 실장 합류! 든든한 방패',2.4);else say('김지만 이사 합류! 약봉투 2번 던지고 쓰러지십니다',2.8)}}
+    if(Math.hypot(w.x-P.x,w.y-P.y)<34){w.got=true;const hp=w.hp*P.allyHp*allyMul();G.allies.push({img:w.img,name:w.name,role:w.role,x:w.x,y:w.y,hp,maxHp:hp,cd:.5,walk:0,face:1,inv:0,talk:rnd(1,3),itemT:15,uses:0,dying:0,seek:0});G.joined++;play('ding',{vol:.4,rate:1.3});
+      if(w.role==='design')say('디자인팀 합류! "컨펌부탁드립니다"',2.4);else if(w.role==='tank')say('남윤성 실장 합류! 알아서 뛰어다니며 싸웁니다',2.6);else say('김지만 이사 합류! 약봉투 2번 던지고 쓰러지십니다',2.8)}}
   G.waiting=G.waiting.filter(w=>!w.got);
   allyUpdate(dt,sp);
   if(G.elev){const E=G.elev;E.open=Math.min(1,E.open+dt*1.5);if(Math.hypot(P.x-E.x,P.y-(E.y+10))<36){G.trans=1.2;G.transDone=false;play('open',{vol:.5});P.x=E.x;P.y=E.y+10}
@@ -514,7 +531,7 @@ function draw(){
     if(e===P){shadow(P.x,P.y,15);const b=P.moving?-Math.abs(Math.sin(P.walk))*4:0,r=P.moving?Math.sin(P.walk)*.06:0;
       drawSprite(P.img,P.x,P.y,66,P.face,{bob:b,rot:r,alpha:P.inv>0&&(G.t*20|0)%2?.45:1});continue}
     if(e.role){const H=e.role==='tank'?70:e.role==='exec'?60:58;shadow(e.x,e.y,e.role==='tank'?18:13);
-      const wob=e.dying>0?{rot:Math.sin(G.t*20)*.15}:{bob:-Math.abs(Math.sin(e.walk))*3,rot:Math.sin(e.walk)*.05};
+      const wob=e.dying>0?{rot:Math.sin(G.t*20)*.15}:e.role==='tank'&&e.running?{bob:-Math.abs(Math.sin(e.walk))*8,rot:Math.sin(e.walk)*.08+.1*e.face}:{bob:-Math.abs(Math.sin(e.walk))*3,rot:Math.sin(e.walk)*.05};
       drawSprite(e.img,e.x,e.y,H,e.face,wob);if(e.flash>0)drawSprite(e.img,e.x,e.y,H,e.face,{...wob,white:true,alpha:.7});
       ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(e.x-16,e.y-H-8,32,5);ctx.fillStyle=e.hp/e.maxHp<.3?'#ff6b6b':'#5ad17a';ctx.fillRect(e.x-16,e.y-H-8,32*clamp(e.hp/e.maxHp,0,1),5);
       if(e.role==='exec'){ctx.fillStyle='#ffd166';ctx.font='bold 13px "Noto Sans KR"';ctx.textAlign='center';ctx.fillText('💊×'+(2-e.uses),e.x,e.y-H-13)}
