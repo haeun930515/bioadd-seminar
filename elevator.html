@@ -51,7 +51,9 @@ h1{font-family:'Black Han Sans',sans-serif;font-size:min(10vw,5.8dvh);line-heigh
     <div class="how">
       층에 멈추면 문이 열립니다. 복도에서 누가 걸어옵니다.<br>
       <span class="g">● 사람</span>은 태우세요. 타서 인원수가 오르면 <b>닫힘</b>을 누르세요.<br>
-      <span class="r">● 귀신</span>이 타면 끝입니다. 다가오기 전에 문을 닫으세요.<br>
+      <span class="r">● 귀신</span>이 타면 덮쳐서 동료 한 명을 잃습니다. <b>3번</b> 태우면 끝이에요.<br>
+      문이 <b>반 넘게 닫혔으면</b> 못 들어옵니다. 너무 늦기 전에 누르세요.<br>
+      <b>흰 가운</b>의 의사·간호사는 진짜 사람일 수도, 걸어오다 괴물로 변할 수도 있어요.<br>
       <b>쫓기는 사람</b>은 뒤에 귀신이 따라옵니다. 사람이 탄 순간 바로 닫으세요.<br>
       귀신 중에는 <b>사람인 척</b>하는 것도 있어요. <b>그림자</b>와 <b>발소리</b>, 하나씩 꺼지는 형광등을 살피세요.<br>
       아무도 없어도 닫힘을 눌러야 출발합니다. 최대 15명까지 구할 수 있어요.
@@ -78,7 +80,8 @@ const CFG={
   top:20,                 // 메리디엠타워 최고층 (실제 층수 확인되면 바꾸기)
   max:15,                 // 최대 구조 인원
   doorTime:.55,           // 문 닫히는 시간(초)
-  enterGap:.32,           // 문이 이만큼 이상 열려 있으면 들어온다 (0~1)
+  enterGap:.5,            // 문이 이만큼 이상 열려 있어야 들어온다 (반 넘게 닫혔으면 못 들어온다)
+  lives:3,                // 귀신을 태워도 되는 횟수 (마지막에 CCTV 엔딩)
   ride:1.1                // 한 층 내려가는 시간(초)
 };
 // 문 안쪽(복도가 보이는) 영역 · 원근 투영 (도트 해상도 기준)
@@ -610,12 +613,17 @@ function ghostDrone(v){
 
 /* ====================== 상태 · 규칙 ====================== */
 let S='title',G=null,last=0,best=0;try{best=+localStorage.getItem('bioadd_elev_best')||0}catch(e){}
-function newGame(){window.__E=G={floor:CFG.top,saved:0,door:0,doorState:'opening',ride:0,next:CFG.top,ents:[],t:0,ended:null,endT:0,scare:0,hint:'',hintT:0,left:0,ghostsShut:0,shown:CFG.top,dark:1}}
+function newGame(){window.__E=G={lives:CFG.lives,lunge:null,hit:0,stops:0,floor:CFG.top,saved:0,door:0,doorState:'opening',ride:0,next:CFG.top,ents:[],t:0,ended:null,endT:0,scare:0,hint:'',hintT:0,left:0,ghostsShut:0,shown:CFG.top,dark:1}}
 // 층마다 나올 사람들. 내려갈수록 귀신 · 사람인 척하는 귀신이 늘어난다
 function planFloor(){
   // 거리 m · 속도 m/s. 귀신 5종: 처녀귀신 · 기어오는 귀신 · 키 큰 남자 · 사람인 척 · 걸어오다 변신
   const k=1-(G.floor-1)/(CFG.top-1),ents=[];
   if(G.floor===2){ents.push(person('human',{delay:.6,speed:1.9,d0:11,look:'bioadd',bioadd:true}));return ents}
+  const n0=G.stops;
+  if(n0===0)return [person('human',{delay:.5,speed:1.8,d0:10})];                          // 1) 사람 태우기
+  if(n0===1)return [ghostOf('maiden',.5)];                                                // 2) 귀신은 바로 닫기
+  if(n0===2)return [ghostOf('doctor',.5)];                                                // 3) 의사는 변하는지 지켜보기
+  if(n0===3)return [person('human',{delay:.4,speed:1.9,d0:10}),ghostOf('maiden',2.8)];    // 4) 사람 태우고 뒤따르는 것보다 먼저 닫기
   const r=Math.random(),pChase=.12+.1*k;
   if(r<.1)return ents;
   if(r<.1+pChase){
@@ -649,8 +657,17 @@ function pressClose(){
 }
 function hint(t,d){G.hint=t;G.hintT=d||2.2}
 const DOOR=.9,worldZ=e=>e.d??(DOOR+e.z*(ZEND-2));
+function hitBy(e){
+  e.in=true;G.lunge=null;G.lives--;SFX.scream();ghostDrone(0);
+  if(G.lives<=0){G.ended='ghost';G.killer=e;G.endT=0;G.endAt=performance.now();$('#close').classList.remove('on');$('#home').style.visibility=$('#sound').style.visibility='hidden';return}
+  const lost=G.saved>0;G.saved=Math.max(0,G.saved-1);G.hit=1.1;G.flickAll=.9;
+  G.ents.forEach(x=>{if(!x.in)x.gone=true});
+  hint((lost?'동료 한 명이 끌려갔다… ':'')+'남은 기회 '+G.lives,3);
+  G.doorState='closing';SFX.door();
+}
 function update(dt){
-  if(S!=='play')return;G.t+=dt;G.hintT=Math.max(0,G.hintT-dt);G.scare=Math.max(0,G.scare-dt);
+  if(S!=='play')return;G.t+=dt;G.hit=Math.max(0,G.hit-dt);
+  if(G.lunge&&!G.ended){const L=G.lunge;L.t+=dt;L.e.d=lerp(DOOR,.24,Math.min(1,L.t/.42));L.e.z=0;if(L.t>=.42)hitBy(L.e);G.dark=.75+Math.random()*.25;return}G.hintT=Math.max(0,G.hintT-dt);G.scare=Math.max(0,G.scare-dt);
   if(G.ended){if(G.endT>(G.ended==='ghost'?6.2:1)&&S==='play')showResult();return}
   if(G.doorState==='opening'){G.door=Math.min(1,G.door+dt/.8);if(G.door>=1)G.doorState='open'}
   else if(G.doorState==='closing'){G.door=Math.max(0,G.door-dt/CFG.doorTime);if(G.door<=0)depart()}
@@ -681,7 +698,7 @@ function update(dt){
       if(e.type==='human'&&e.phase-e.lastStep>Math.PI){e.lastStep=e.phase;(e.run?SFX.run:SFX.step)(1-e.z)}
       if(e.z<=0){
         if(G.door>=CFG.enterGap){e.in=true;
-          if(e.type==='ghost'){G.ended='ghost';G.killer=e;G.endT=0;G.endAt=performance.now();SFX.scream();ghostDrone(0);$('#close').classList.remove('on');$('#home').style.visibility=$('#sound').style.visibility='hidden';return}
+          if(e.type==='ghost'){e.in=false;e.lunging=true;G.lunge={e,t:0};SFX.morph();return}
           if(G.saved<CFG.max){G.saved++;SFX.enter();hint(e.bioadd?'바이오애드랩 동료가 탔습니다. 고마워요!':'탔습니다 · '+G.saved+'명',1.4)}else hint('정원이 다 찼어요',1.4);
         }else e.gone=true;
       }
@@ -698,18 +715,22 @@ function depart(){
   G.rideDur=CFG.ride*(G.floor-G.next)**.6;G.shown=G.floor;SFX.ride();ghostDrone(0);
 }
 function arrive(){
+  G.stops++;
   G.floor=G.next;G.shown=G.floor;SFX.ding();buildCorridor(G.floor);
   G.doorState='opening';G.door=0;
   if(G.floor===1){G.ents=[];hint('1층 도착! 닫힘을 누르면 내립니다',3);return}
   G.ents=planFloor();
   if(G.floor===2)hint('2층 바이오애드랩. 아직 야근 중인 동료가 있네요',2.6);
+  else if(G.stops===1)hint('복도 끝을 보세요. 사람이 아니면 바로 닫으세요',3.2);
+  else if(G.stops===2)hint('흰 가운… 변하는지 끝까지 지켜보세요',3.2);
+  else if(G.stops===3)hint('사람을 태운 뒤, 뒤따라오는 것보다 먼저 닫으세요',3.4);
 }
 function finish(){G.ended='win';G.endAt=performance.now();if(G.saved>best){best=G.saved;try{localStorage.setItem('bioadd_elev_best',best)}catch(e){}}}
 
 /* ====================== 그리기 ====================== */
 function drawEnt(e){
   if(e.delay>0||e.in||e.gone)return;
-  if(e.type==='ghost'&&!(e.morph&&e.stage===0)&&!e.disguise){const step=e.kind==='crawler'?.11:.19;if(e.showD===undefined||G.t>=e.nextShow){e.showD=e.d;e.showPh=e.phase;e.nextShow=G.t+step*(.7+Math.random()*.6)}}
+  if(e.type==='ghost'&&!(e.morph&&e.stage===0)&&!e.disguise&&e.d>3.5&&!e.run&&!e.lunging){const step=e.kind==='crawler'?.11:.19;if(e.showD===undefined||G.t>=e.nextShow){e.showD=e.d;e.showPh=e.phase;e.nextShow=G.t+step*(.7+Math.random()*.6)}}
   else{e.showD=e.d;e.showPh=e.phase}
   const realD=e.d,realPh=e.phase;e.d=e.showD;e.phase=e.showPh;try{drawEnt0(e)}finally{e.d=realD;e.phase=realPh}
 }
@@ -764,12 +785,20 @@ function draw(){
   if(G&&G.dark<1){ctx.fillStyle=`rgba(0,0,0,${(1-G.dark)*1.4})`;ctx.fillRect(0,0,W,H)}
   ctx.drawImage(VIGNETTE,0,0,W,H);
   if(G&&G.ended==='ghost')jumpscare();
+  if(G&&G.hit>0&&!G.ended)miniScare();
   ctx.fillStyle='rgba(0,0,0,.14)';for(let y=0;y<H;y+=2)ctx.fillRect(0,y,W,.7);
   ctx.fillStyle='rgba(255,255,255,.03)';for(let i=0;i<40;i++)ctx.fillRect(Math.random()*W|0,Math.random()*H|0,1,1);
   if(G&&G.ended==='ghost')return;
   ctx.fillStyle='#e9e4da';ctx.font='26px VT323, monospace';ctx.textAlign='left';
   ctx.fillText('RESCUE '+String(G?G.saved:0).padStart(2,'0')+'/'+CFG.max,14,H-30);
+  if(G){ctx.fillText('LIFE',14,H-58);for(let i=0;i<CFG.lives;i++){ctx.fillStyle=i<G.lives?'#e0433a':'#3a3c42';ctx.fillRect(62+i*16,H-72,11,11)}}
   if(G&&G.hintT>0){ctx.globalAlpha=clamp(G.hintT*2,0,1);ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,AY1*2-40,W,30);ctx.fillStyle='#e9e4da';ctx.font='13px "Noto Sans KR"';ctx.textAlign='center';ctx.fillText(G.hint,W/2,AY1*2-20);ctx.globalAlpha=1}
+}
+function miniScare(){
+  const t=1.1-G.hit,f=scareSpr('maiden');
+  if(t<.05){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);return}
+  if(t<.5){ctx.globalAlpha=1-t*1.4;const sz=96*(3.6+t*2);ctx.drawImage(f,W/2-sz/2+rnd(-8,8),H*.42-sz/2+rnd(-8,8),sz,sz);ctx.globalAlpha=1}
+  ctx.fillStyle=`rgba(140,0,0,${.45*G.hit})`;ctx.fillRect(0,0,W,H);
 }
 function jumpscare(){
   // 화면을 꽉 채우는 얼굴: 번쩍 → 확 다가옴 → 붉은 색 어긋남 · 화면 찢김
