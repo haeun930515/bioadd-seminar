@@ -52,7 +52,7 @@ h2{font-family:'Black Han Sans',sans-serif;font-size:clamp(26px,4.4vw,44px);marg
 <div id="title" class="screen on">
   <img src="assets/logo.png" alt="bioadd lab" style="height:32px;filter:invert(1);opacity:.9">
   <h1>불법의료 <span>단속반</span></h1>
-  <div class="sub">불법 시술 병원과 의룡인들이 건물을 점령했다.<br>10분 동안 버티며 한 층씩 올라가, 꼭대기 원장실의 불법병원 원장을 검거하세요.</div>
+  <div class="sub">무늬만 피부과, 레이저싸개, 쉐도우 닥터, 사무장, 실비 사냥꾼… 불법 의료가 건물을 점령했다.<br>10분 동안 버티며 한 층씩 올라가 꼭대기 원장실의 불법병원 원장을 검거하세요. <span style="color:#e0433a">(실제 기사 기반 풍자)</span></div>
   <div class="row" id="picks"></div>
   <div class="how">
     <b>이동</b> WASD · 방향키 · 화면을 누르고 끌기 &nbsp;|&nbsp; 공격은 자동 &nbsp;|&nbsp; <b>P</b> 일시정지<br>
@@ -66,7 +66,7 @@ h2{font-family:'Black Han Sans',sans-serif;font-size:clamp(26px,4.4vw,44px);marg
 <div id="pause" class="screen"><h2>일시정지</h2><div class="stats" id="pStats"></div><button class="btn" id="resume" type="button">계속하기</button><a class="btn alt" href="survivor.html">처음부터</a></div>
 <div id="over" class="screen">
   <img id="oImg" src="assets/boss_arrest.png" alt="">
-  <h2 id="oT">단속 실패</h2><div class="sub" id="oS"></div><div class="stats" id="oStats"></div>
+  <h2 id="oT">단속 실패</h2><div class="sub" id="oS"></div><div class="stats" id="oStats"></div><div class="credit" id="oFacts" style="max-width:760px;text-align:left;font-size:12px;color:#a09a90"></div>
   <div class="row"><button class="btn" id="again" type="button">다시 출동</button><a class="btn alt" href="index.html">게임 목록</a></div>
   <div class="credit">이 게임의 병원·의사 캐릭터는 모두 가상이며 실제 기관과 관계없습니다 · 그림: Higgsfield 생성 이미지 · 효과음: freesound.org · 사내 비상업 용도</div>
 </div>
@@ -85,8 +85,8 @@ addEventListener('resize',resize);resize();
 
 /* ====================== 그림 ====================== */
 const IMG={};
-const IMGS=['parkjw','kimyj','kimjm','namys','designer','woman','quack','syringe','unlic','dragon','broker','review','director','faceDirector'];
-const FLOORS=[{k:'inject',name:'B1 불법 주사방',tint:'rgba(24,10,24,.36)'},{k:'fakelux',name:'3F 가짜 피부과',tint:'rgba(10,14,30,.26)'},{k:'ward',name:'5F 무면허 시술실',tint:'rgba(6,20,24,.24)'},{k:'broker',name:'7F 브로커 사무실',tint:'rgba(10,8,6,.12)'},{k:'director',name:'10F 원장실',tint:'rgba(20,0,0,.12)'}];
+const IMGS=['parkjw','kimyj','kimjm','namys','dsA','dsB','quack','laser','syringe','unlic','dosu','dragon','shadow','broker','review','director','faceDirector'];
+const FLOORS=[{k:'inject',name:'B1 불법 주사방',tint:'rgba(24,10,24,.36)'},{k:'fakelux',name:'3F 무늬만 피부과',tint:'rgba(10,14,30,.26)'},{k:'ward',name:'5F 유령수술실',tint:'rgba(6,20,24,.24)'},{k:'broker',name:'7F 사무장 사무실',tint:'rgba(10,8,6,.12)'},{k:'director',name:'10F 원장실',tint:'rgba(20,0,0,.12)'}];
 function load(n,src){return new Promise(r=>{const i=new Image();i.onload=()=>{IMG[n]=i;r()};i.onerror=()=>r();i.src=src})}
 const READY=Promise.all([load('kiosk','assets/kiosk.png'),load('logo','assets/logo.png'),...IMGS.map(n=>load(n,'assets/chars/'+n+'.png')),...FLOORS.map(f=>load('floor_'+f.k,'assets/bg/floor_'+f.k+'.png'))]);
 // 크기별로 한 번만 줄여 둔다 (맞을 때 흰색, 엘리트 테두리용 색 판도 같이)
@@ -165,7 +165,7 @@ const CHARS=[
 ];
 // 조력자: 순서대로 지도에 나타난다
 const ALLIES=[
-  {at:25,list:[{img:'designer',name:'디자인팀',role:'design',hp:70},{img:'woman',name:'디자인팀',role:'design',hp:70}]},
+  {at:25,list:[{img:'dsA',name:'디자인팀',role:'design',hp:70},{img:'dsB',name:'디자인팀',role:'design',hp:70}]},
   {at:85,list:[{img:'namys',name:'남윤성 실장',role:'tank',hp:450}]},
   {at:60,list:[{img:'kimjm',name:'김지만 이사',role:'exec',hp:35}]},
 ];
@@ -174,16 +174,30 @@ const CONFIRM=['컨펌부탁드립니다🙏','컨펌 부탁드립니다!','시�
 
 /* ====================== 적 ====================== */
 const ED={
-  quack:{img:'quack',h:62,hp:9,spd:46,dmg:8,xp:1,r:14},                      // 불법 시술 의사
-  syringe:{img:'syringe',h:34,hp:6,spd:96,dmg:6,xp:1,r:14,crawl:1},           // 수상한 주사기
-  unlic:{img:'unlic',h:60,hp:22,spd:56,dmg:10,xp:2,r:14},                      // 무면허 시술자
-  review:{img:'review',h:46,hp:32,spd:38,dmg:12,xp:3,r:14,ghost:1},            // 가짜 후기
-  broker:{img:'broker',h:70,hp:95,spd:42,dmg:16,xp:8,r:18},                    // 불법 브로커
-  dragon:{img:'dragon',h:76,hp:260,spd:44,dmg:20,xp:25,r:16,elite:1},          // 의룡인
-  director:{img:'director',h:150,hp:5200,spd:48,dmg:30,xp:0,r:36,boss:1},     // 불법병원 원장
+  quack:{img:'quack',name:'무늬만 피부과',h:62,hp:9,spd:46,dmg:8,xp:1,r:14,lines:['간판엔 피부과! (진료과목)','전문의요? 옵션이에요~','밤엔 진료과목 안 보여요','피부과 전문의…는 아니고요']},
+  laser:{img:'laser',name:'레이저싸개',h:60,hp:16,spd:60,dmg:9,xp:1,r:14,lines:['일단 레이저 10회 패키지!','점이요? 그냥 지지면 돼요','토닝 하나 추가요~','진단은 생략, 레이저 갑니다']},
+  syringe:{img:'syringe',name:'수상한 주사기',h:34,hp:6,spd:96,dmg:6,xp:1,r:14,crawl:1},
+  unlic:{img:'unlic',name:'주사이모',h:60,hp:22,spd:56,dmg:10,xp:2,r:14,lines:['가정집 시술 예약 받아요~','면허? 손맛이죠','눈썹문신도 해드려요']},
+  review:{img:'review',name:'가짜 후기',h:48,hp:32,spd:38,dmg:12,xp:3,r:14,ghost:1,lines:['내돈내산(아님)','후기는 직원이 씁니다','★★★★★ (체험단)']},
+  dosu:{img:'dosu',name:'실비 사냥꾼',h:60,hp:42,spd:48,dmg:12,xp:4,r:15,lines:['실비 되시죠? 도수 23회!','체외충격파 309회 갑니다','오늘도 실비 청구~']},
+  broker:{img:'broker',name:'사무장',h:70,hp:95,spd:42,dmg:16,xp:8,r:18,lines:['원장님은 바지사장이고요','환수요? 6.92%만 내면 돼요','면허는 빌려왔습니다']},
+  dragon:{img:'dragon',name:'의룡인',h:76,hp:260,spd:44,dmg:20,xp:25,r:16,elite:1,lines:['감히 의사한테?','내가 누군지 알아?','환자보다 레이저가 먼저']},
+  shadow:{img:'shadow',name:'쉐도우 닥터',h:74,hp:240,spd:50,dmg:20,xp:25,r:16,elite:1,ghost:1,lines:['수술은 제가 아니라…','상담은 스타원장, 수술은 나','쉿, 기록엔 안 남아요']},
+  director:{img:'director',name:'불법병원 원장',h:150,hp:5200,spd:48,dmg:30,xp:0,r:36,boss:1},
 };
-const BOSS_LINES=['현금가 50% 할인!','면허? 그게 뭐죠?','후기 이벤트 중~','실비 됩니다(아님)','오늘만 이 가격!'];
-const DRAGON_LINES=['감히 의사한테?','내가 누군지 알아?','의룡인이시다'];
+const BOSS_LINES=['간판은 피부과, 면허는 일반의!','환수? 징수율 7%라던데~','후기는 직원이 씁니다','실비 되시죠~?','수술은 쉐도우가 해요','현금가 50% 할인!'];
+const DRAGON_LINES=ED.dragon.lines;
+// 실제 기사에서 가져온 단속 브리핑 (층을 오를 때마다 하나씩)
+const FACTS=[
+  {t:'피부과 전문의 약 2,950명 vs 피부 진료 표방 의원 약 3만 곳 — 10곳 중 9곳은 비전문의',s:'머니투데이 더바이오 2025.09 · 한국경제 2026.03'},
+  {t:"'○○피부과의원'은 전문의만 쓸 수 있다. 비전문의는 '○○의원 · 진료과목 피부과'로 표기해야",s:'머니투데이 더바이오 2024.09 「밤에만 빛나는 간판 꼼수」'},
+  {t:'유령·대리수술 근절 위해 수술 참여 의료진·방법 기록 의무화 추진',s:'SBS Biz 2025.09'},
+  {t:'사무장병원 등 불법개설기관 환수결정 3조 3,762억 원 — 실제 환수는 6.92%',s:'데일리팜 2024.05 (2009~2023 집계)'},
+  {t:'11개월간 8곳에서 도수치료 23회·체외충격파 309회, 실손 약 8,500만 원 청구 사례',s:'머니투데이 더바이오 2025.11'},
+  {t:'직원이 고객인 척 수술 후기 작성 → 성형외과 의사 5명 벌금형',s:'문화일보 (서울중앙지법 판결 보도)'},
+  {t:'상가 미용업소 150여 곳 수사, 무면허 의료행위 등 22건 적발',s:'데일리메디 2025.04 (경기도 특사경)'},
+];
+function brief(i){const f=FACTS[i%FACTS.length];G.brief={...f,t0:G.t,n:i+1}}
 
 /* ====================== 상태 ====================== */
 let S='title',G=null,P=null;
@@ -193,7 +207,7 @@ function newGame(ch){
   ch.mod(P);
   G={t:0,kills:0,en:[],gems:[],bul:[],fx:[],nums:[],decals:[],kiosks:[],bombs:[],lobs:[],parts:[],allies:[],waiting:[],trail:[],weapons:{},passives:{},cds:{},
      floor:0,elev:null,elevAt:[120,240,360,480],allyQ:ALLIES.map(a=>({...a})),spawnAcc:0,pendingLv:0,msg:'',msgT:0,msgBig:0,boss:null,ended:null,endT:0,flash:0,
-     swarms:[90,270,450],elites:[180,330,480],shake:0,stop:0,flash2:0,wrecks:[],joined:0,lostAllies:0};
+     swarms:[90,270,450],elites:[180,330,480],nextBrief:100,shake:0,stop:0,flash2:0,wrecks:[],joined:0,lostAllies:0};
   addWeapon(ch.w);
 }
 const bodyY=(e,y)=>clamp(y,e.y-e.h*.85,e.y-e.h*.12);
@@ -218,12 +232,14 @@ function spawnTick(dt){
   const m=G.t/60,cap=Math.min(320,60+G.t*.65);
   G.spawnAcc+=dt*(1.2+m*1.25+Math.max(0,m-5)*.9);
   while(G.spawnAcc>=1&&G.en.length<cap){G.spawnAcc-=1;
-    const w={quack:10,syringe:m>=1?3+m:0,unlic:m>=1.5?2+m*1.2:0,review:m>=3?1.5+m*.5:0,broker:m>=5?.8+m*.35:0};
+    const w={quack:8,laser:m>=.5?4+m*.6:0,syringe:m>=1?3+m:0,unlic:m>=1.5?2+m*1.2:0,review:m>=3?1.5+m*.5:0,dosu:m>=2.5?1.2+m*.4:0,broker:m>=5?.8+m*.35:0};
     let t=Math.random()*Object.values(w).reduce((a,b)=>a+b,0),type='quack';for(const k in w){t-=w[k];if(t<=0){type=k;break}}
     const [x,y]=ringPos();spawnEnemy(type,x,y);}
   if(G.spawnAcc>1)G.spawnAcc=1;
   if(G.swarms.length&&G.t>=G.swarms[0]){G.swarms.shift();const n=36+Math.floor(m*4),R=Math.hypot(SW,SH)/2/Z+20;for(let i=0;i<n;i++){const a=i/n*Math.PI*2;spawnEnemy('syringe',P.x+Math.cos(a)*R,P.y+Math.sin(a)*R)}say('수상한 주사기 떼가 사방에서 몰려온다!')}
-  if(G.elites.length&&G.t>=G.elites[0]){G.elites.shift();const [x,y]=ringPos();const e=spawnEnemy('dragon',x,y);bubble(e,pick(DRAGON_LINES),3);SFX.alert();say('의룡인 등장!')}
+  if(G.elites.length&&G.t>=G.elites[0]){G.elites.shift();const kind=G.elites.length%2?'shadow':'dragon',[x,y]=ringPos();const e=spawnEnemy(kind,x,y);bubble(e,pick(ED[kind].lines),3);SFX.alert();say(ED[kind].name+' 등장!')}
+  // 적들이 돌아가며 한마디
+  G.talkCd=(G.talkCd||2)-dt;if(G.talkCd<=0){G.talkCd=rnd(.9,1.6);const vis=G.en.filter(e=>!e.dead&&ED[e.type].lines&&!(e.bubT>0)&&Math.abs(e.x-P.x)<SW/2/Z-40&&Math.abs(e.y-P.y)<SH/2/Z-60);if(vis.length&&G.en.filter(e=>e.bubT>0).length<3){const e=pick(vis);bubble(e,pick(ED[e.type].lines),2)}}
   if(!G.boss&&G.t>=600){const [x,y]=ringPos(60);G.boss=spawnEnemy('director',x,y);SFX.siren();say('10:00 — 불법병원 원장 등장! 검거하라',4.5,1)}
   // 조력자 등장
   if(G.execNext&&G.t>=G.execNext&&!G.allies.some(m=>m.role==='exec')&&!G.waiting.some(w=>w.role==='exec')){G.execNext=0;const a=Math.random()*6.28;G.waiting.push({...EXEC,x:P.x+Math.cos(a)*320,y:P.y+Math.sin(a)*320,t:0,ttl:70});say('김지만 이사님이 또 출근하셨다! (괜찮으신 거죠?)',3)}
@@ -380,6 +396,7 @@ function update(dt){
   if(P.moving){P.x+=mx*sp*dt;P.y+=my*sp*dt;const L=Math.hypot(mx,my);P.fx=mx/L;P.fy=my/L;if(Math.abs(mx)>.1)P.face=mx>0?1:-1;P.walk+=dt*sp/16}
   const lt=G.trail[G.trail.length-1];if(!lt||Math.hypot(lt[0]-P.x,lt[1]-P.y)>3){G.trail.push([P.x,P.y]);if(G.trail.length>300)G.trail.shift()}
   P.inv-=dt;
+  if(!G.briefed){G.briefed=1;brief(0)}if(G.t>G.nextBrief){G.nextBrief=G.t+100;if(G.t>20)brief(Math.floor(G.t/100)+4)}
   spawnTick(dt);fireWeapons(dt);
   grid.clear();for(const e of G.en){if(e.dead)continue;const k=((e.x/GRID)|0)+','+((e.y/GRID)|0);let a=grid.get(k);if(!a)grid.set(k,a=[]);a.push(e)}
   const far=Math.hypot(SW,SH)/2/Z*1.7;
@@ -438,7 +455,7 @@ function ascend(){
   G.floor++;G.elev=null;G.en=G.en.filter(e=>e.boss);G.bul=[];G.decals=[];G.bombs=[];G.kiosks=[];G.lobs=[];
   let v=0;G.gems.forEach(g=>{if(g.v)v+=g.v});G.gems=[];if(v)gainXp(v);
   P.hp=Math.min(P.maxHp,P.hp+P.maxHp*.3);G.allies.forEach(m=>{if(!m.dying)m.hp=Math.min(m.maxHp,m.hp+m.maxHp*.5);m.x=P.x+rnd(-20,20);m.y=P.y+rnd(-20,20)});G.waiting.forEach(w=>{w.x=P.x+rnd(-260,260);w.y=P.y+rnd(-200,200)});G.trail=[[P.x,P.y]];
-  play('ding',{vol:.7});say('▲ '+FLOORS[G.floor].name+' — 체력 회복',3);
+  play('ding',{vol:.7});say('▲ '+FLOORS[G.floor].name+' — 체력 회복',3);brief(G.floor);
 }
 function gainXp(v){P.xp+=v*P.xpm*(1+.12*PV('bonus'));while(P.xp>=P.need){P.xp-=P.need;P.lv++;P.need=Math.round(6+P.lv*5.5+Math.pow(P.lv,1.55));G.pendingLv++}}
 
@@ -541,7 +558,8 @@ function draw(){
     drawSprite(e.img,e.x,e.y,e.h,face,{bob:e.ghost?-6+Math.sin(G.t*2+e.seed)*3:-Math.abs(Math.sin(wob))*(e.crawl?2:3),rot:Math.sin(wob)*(e.crawl?.03:.07),alpha:e.ghost?.75+.2*Math.sin(G.t*13+e.seed):1,glow:e.boss?'#ff2020':e.elite?'#ff8a00':null,sq:e.squash>0?e.squash:0});
     if(e.flash>0)drawSprite(e.img,e.x,e.y,e.h,face,{white:true,alpha:.9,sq:e.squash>0?e.squash:0});
     if(e.elite||e.boss){const w=e.boss?90:40;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(e.x-w/2,e.y-e.h-10,w,5);ctx.fillStyle='#e0433a';ctx.fillRect(e.x-w/2,e.y-e.h-10,w*e.hp/e.maxHp,5)}
-    if(e.bubT>0)talk.push([e.x,e.y-e.h-16,e.bub,'#fff3b0']);
+    if(e.elite||e.boss){ctx.font='bold 13px "Noto Sans KR"';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.strokeText(ED[e.type].name,e.x,e.y-e.h-14);ctx.fillStyle=e.boss?'#ff8a8a':'#ffb347';ctx.fillText(ED[e.type].name,e.x,e.y-e.h-14)}
+    if(e.bubT>0)talk.push([e.x,e.y-e.h-(e.elite||e.boss?32:16),e.bub,'#fff3b0']);
   }
   // 결재판
   if(W('clip')){const n=stat('clip','n');for(let i=0;i<n;i++){const a=G.clipA+i/n*Math.PI*2,x=P.x+Math.cos(a)*84,y=P.y-16+Math.sin(a)*84;ctx.save();ctx.translate(x,y);ctx.rotate(a*2);ctx.scale(1.4,1.4);ctx.fillStyle='#111';ctx.fillRect(-15,-19,30,38);ctx.fillStyle='#6b4a2b';ctx.fillRect(-13,-17,26,34);ctx.fillStyle='#f2efe6';ctx.fillRect(-10,-11,20,24);ctx.fillStyle='#b0b4ba';ctx.fillRect(-6,-19,12,6);ctx.fillStyle='#888';for(let k=-6;k<10;k+=4)ctx.fillRect(-7,k,14,1);ctx.restore()}}
@@ -576,7 +594,7 @@ function draw(){
   if(G.trans>0){const a=G.trans>.6?(1.2-G.trans)/.6:G.trans/.6;ctx.fillStyle=`rgba(0,0,0,${clamp(a,0,1)})`;ctx.fillRect(0,0,cv.width,cv.height)}
   if(G.ended==='dead'){const t=G.endT;if(t<.08){ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height)}else{const f=IMG.faceDirector;ctx.fillStyle='rgba(0,0,0,.85)';ctx.fillRect(0,0,cv.width,cv.height);
     if(f){const s=cv.height*(.74+Math.min(t,1)*.14),r=f.width/f.height;ctx.drawImage(f,cv.width/2-s*r/2+rnd(-5,5),cv.height*.44-s/2+rnd(-5,5),s*r,s)}
-    ctx.font=`bold ${Math.round(cv.height*.075)}px "Black Han Sans"`;ctx.textAlign='center';ctx.lineWidth=cv.height*.012;ctx.strokeStyle='#000';const tx='또 오세요~ 현금가 할인!';ctx.strokeText(tx,cv.width/2,cv.height*.9);ctx.fillStyle='#ffd166';ctx.fillText(tx,cv.width/2,cv.height*.9)}}
+    ctx.font=`bold ${Math.round(cv.height*.075)}px "Black Han Sans"`;ctx.textAlign='center';ctx.lineWidth=cv.height*.012;ctx.strokeStyle='#000';const tx='또 오세요~ 실비 되세요!';ctx.strokeText(tx,cv.width/2,cv.height*.9);ctx.fillStyle='#ffd166';ctx.fillText(tx,cv.width/2,cv.height*.9)}}
   if(G.ended==='win'){ctx.fillStyle=`rgba(255,240,210,${clamp(G.endT/2,0,.9)})`;ctx.fillRect(0,0,cv.width,cv.height)}
 }
 let DK=null,DKkey='';
@@ -584,8 +602,14 @@ function darkness(){const k=cv.width+'x'+cv.height;if(DKkey===k)return DK.c;DKke
   const px=cv.width/2,py=cv.height/2,R1=175*ZD,R2=Math.max(cv.width,cv.height)*.7,g=DK.x.createRadialGradient(px,py,R1,px,py,R2);
   g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.6,'rgba(4,8,20,.2)');g.addColorStop(1,'rgba(4,8,20,.55)');DK.x.fillStyle=g;DK.x.fillRect(0,0,cv.width,cv.height);return DK.c}
 function clock(){const t=Math.min(600,G.t);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')}
+function drawBrief(){const b=G.brief;if(!b)return;const age=G.t-b.t0;if(age>7){G.brief=null;return}
+  const a=clamp(Math.min(age*3,(7-age)*2),0,1),w=Math.min(620,SW-40),x=SW/2-w/2,y=SH-118+(1-a)*30;ctx.globalAlpha=a;
+  ctx.fillStyle='rgba(12,14,20,.92)';ctx.strokeStyle='#e0433a';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(x,y,w,74,8);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#e0433a';ctx.fillRect(x,y,96,24);ctx.fillStyle='#fff';ctx.font='bold 13px "Noto Sans KR"';ctx.textAlign='left';ctx.fillText('🚨 단속 브리핑',x+8,y+17);
+  ctx.fillStyle='#fff';ctx.font='bold 15px "Noto Sans KR"';let line='',yy=y+44;const words=b.t.split(' ');for(const wd of words){const t=line?line+' '+wd:wd;if(ctx.measureText(t).width>w-24){ctx.fillText(line,x+12,yy);line=wd;yy+=18}else line=t}ctx.fillText(line,x+12,yy);
+  ctx.fillStyle='#9a958c';ctx.font='11px "Noto Sans KR"';ctx.textAlign='right';ctx.fillText('출처: '+b.s,x+w-10,y+17);ctx.globalAlpha=1}
 function drawHUD(){
-  const D=DPR;ctx.setTransform(D,0,0,D,0,0);
+  const D=DPR;ctx.setTransform(D,0,0,D,0,0);drawBrief();
   ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,0,SW,10);ctx.fillStyle='#4fc3f7';ctx.fillRect(0,0,SW*P.xp/P.need,10);
   ctx.fillStyle='#e9e4da';ctx.font='22px VT323, monospace';ctx.textAlign='center';ctx.fillText('단속 '+clock()+'  ·  '+FLOORS[G.floor].name,SW/2,34);
   ctx.font='18px VT323, monospace';ctx.fillStyle='#bdb8ae';ctx.fillText('LV '+P.lv+'   검거 '+G.kills+'   조력자 '+G.allies.length,SW/2,52);
@@ -610,6 +634,7 @@ function showOver(){
   $('#oT').textContent=win?'불법병원 원장 검거!':'단속 실패…';
   $('#oS').innerHTML=win?`${P.name}, 불법 시술 병원을 소탕했다. ${G.allies.length?`조력자 ${G.allies.length}명과 함께 복귀.`:'혼자 복귀.'}`:`${clock()}, ${FLOORS[G.floor].name}에서 쓰러졌다.`;
   $('#oStats').innerHTML=`단속 시간 <em>${clock()}</em> · 레벨 <em>${P.lv}</em> · 검거 <em>${G.kills}</em><br>올라간 층 <em>${G.floor}</em> · 합류한 조력자 <em>${G.joined}</em> · 쓰러진 조력자 <em>${G.lostAllies}</em><br>점수 <em>${score}</em>${score>best?' (최고 기록!)':` · 최고 ${best}`}`;
+  $('#oFacts').innerHTML='<b style="color:#e0433a">이 게임의 풍자 근거 (실제 기사)</b><br>'+FACTS.map(f=>'· '+f.t+' — '+f.s).join('<br>');
   $('#over').classList.add('on');
 }
 function start(ch){initAudio();newGame(ch);S='play';$('#title').classList.remove('on');$('#over').classList.remove('on');last.t=performance.now();setTimeout(setLoops,100);say(ch.name+' 출동! 불법 시술 병원을 소탕하라',3)}
