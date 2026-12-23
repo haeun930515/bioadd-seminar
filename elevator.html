@@ -457,6 +457,37 @@ function docSpr(who,stage,frame){
   const c=document.createElement('canvas');c.width=32;c.height=32;const x=c.getContext('2d');x.drawImage(im,frame*32,0,32,32,0,0,32,32);SPR.set(key,c);return c;
 }
 window.__dbg={humanSpr:(e,f,d)=>humanSpr(e,f,d),maidenSpr,crawlerSpr,tallSpr,pickScale};
+/* ---- Higgsfield 로 만든 인물 그림 (초록 배경 제거 · 48색). 거리마다 쓸 크기를 미리 줄여 둔다 ---- */
+const AIS={},OFFICE=['suit','woman','dev','manager'];
+['suit','woman','dev','manager','doctorH','nurseH','maiden','tall','doc1','doc2','doc3','crawlerF','suitM','womanM','devM','managerM','suitD','womanD','devD','managerD','faceMaiden','faceDoc'].forEach(n=>{const i=new Image();i.onload=()=>{AIS[n]=mips(i)};i.src='assets/chars/'+n+'.png'});
+function mips(img){const L=[];let c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);L.push(c);
+  while(c.height>48){const n=document.createElement('canvas');n.width=Math.max(1,Math.round(c.width*.66));n.height=Math.round(c.height*.66);const x=n.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(c,0,0,n.width,n.height);L.push(n);c=n}return L}
+const mipFor=(L,h)=>{let m=L[0];for(const c of L)if(c.height>=h)m=c;return m};
+// 이 순간 이 인물을 어떤 그림으로 그릴지
+function aiName(e,p){
+  const off=e.ai||'suit',hum=e.who==='doctor'?'doctorH':e.who==='nurse'?'nurseH':off;
+  if(e.bioadd)return null;
+  if(e.kind==='human')return off;
+  if(e.kind==='docHuman')return hum;
+  if(e.kind==='maiden')return 'maiden';
+  if(e.kind==='tall')return 'tall';
+  if(e.kind==='crawler')return 'crawlerF';
+  if(e.kind==='doctor')return e.stage>=2?(e.seed%2?'doc3':'doc2'):e.stage>=1?'doc1':hum;
+  if(e.kind==='morph')return e.stage>=1?off+'M':off;
+  if(e.kind==='disguise')return p>.45?off+'D':off;
+  return null;
+}
+// 걸음: 몸 전체가 살짝 들썩이고, 두 다리가 번갈아 무릎을 굽히듯 짧아진다
+function paintAI(L,w,h,ph,mode){
+  const src=mipFor(L,h);tmp.width=w;tmp.height=h;tx.imageSmoothingEnabled=h<src.height;tx.imageSmoothingQuality='high';
+  const s=Math.sin(ph);
+  if(mode==='still'||mode==='float'){tx.drawImage(src,0,0,w,h);return}
+  const hip=mode==='crawl'?0:Math.round(h*.53),amp=mode==='run'?.11:mode==='crawl'?.07:.055,sh=src.height/h;
+  tx.drawImage(src,0,0,src.width,hip*sh,0,0,w,hip);
+  const legH=h-hip,half=Math.floor(w/2);
+  [[0,Math.max(0,s)],[1,Math.max(0,-s)]].forEach(([side,k])=>{const dh=Math.round(legH*(1-amp*k));
+    tx.drawImage(src,side*half*src.width/w,hip*sh,(side?w-half:half)*src.width/w,legH*sh,side*half+(side?-1:1)*Math.round(k*w*.01),hip,side?w-half:half,dh)});
+}
 function ghostSpr(frame,red){const key='g'+frame+red;if(!SPR.has(key))SPR.set(key,paintGhost(frame,red));return SPR.get(key)}
 
 /* ====================== 복도 (광선 투사 도트 렌더) ====================== */
@@ -684,7 +715,7 @@ function ghostOf(kind,d){
   if(kind==='doctor')return person('ghost',{kind:'doctor',who:pick(['doctor','nurse','nurse','pacient']),morph:true,delay:d,speed:rnd(1.4,1.8),d0:rnd(10,14),mz:rnd(.36,.66),stage:0,mT:0});
   return person('ghost',{kind:'morph',morph:true,delay:d,speed:rnd(1.5,1.9),d0:rnd(10,14),mz:rnd(.38,.62),stage:0,mT:0});
 }
-function person(type,o){const e=Object.assign({type,kind:type==='human'?'human':'maiden',z:1,x:rnd(-.35,.35),phase:0,look:pick(['shirt','hoodie','suit','guard','shirt','cleaner']),hair:pick(HAIRS),style:pick(HSTYLES),skin:Math.floor(rnd(0,3)),pants:Math.floor(rnd(0,4)),glasses:Math.random()<.28,seed:Math.floor(rnd(1,999)),gone:false,in:false,lastStep:0,d0:12},o);e.d=e.d0;return e}
+function person(type,o){const e=Object.assign({type,kind:type==='human'?'human':'maiden',z:1,x:rnd(-.35,.35),phase:0,look:pick(['shirt','hoodie','suit','guard','shirt','cleaner']),hair:pick(HAIRS),style:pick(HSTYLES),skin:Math.floor(rnd(0,3)),pants:Math.floor(rnd(0,4)),glasses:Math.random()<.28,seed:Math.floor(rnd(1,999)),ai:pick(OFFICE),gone:false,in:false,lastStep:0,d0:12},o);e.d=e.d0;return e}
 function pressClose(){
   if(S!=='play'||G.ended)return;initAudio();
   const b=$('#close');b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),120);
@@ -696,7 +727,7 @@ const DOOR=.9,worldZ=e=>e.d??(DOOR+e.z*(ZEND-2));
 function hitBy(e){
   e.in=true;G.lunge=null;G.lives--;SFX.scream();ghostDrone(0);
   if(G.lives<=0){G.ended='ghost';G.killer=e;G.endT=0;G.endAt=performance.now();setTimeout(()=>{SFX.tape();ambience()},1250);$('#close').classList.remove('on');$('#home').style.visibility=$('#sound').style.visibility='hidden';return}
-  const lost=G.saved>0;G.saved=Math.max(0,G.saved-1);G.hit=1.1;G.flickAll=.9;
+  const lost=G.saved>0;G.saved=Math.max(0,G.saved-1);G.hit=1.1;G.hitKind=e.kind;G.flickAll=.9;
   G.ents.forEach(x=>{if(!x.in)x.gone=true});
   hint((lost?'동료 한 명이 끌려갔다… ':'')+'남은 기회 '+G.lives,3);
   G.doorState='closing';SFX.door();
@@ -772,7 +803,8 @@ function drawEnt(e){
 }
 function drawEnt0(e){
   const zw=worldZ(e),sc=FOC/zw,foot=CY+EYE*sc,x=CX+e.x*HALF*.7*sc;
-  const p=clamp(1-e.z,0,1);let lum=lightAt(zw)*G.dark,base,worldH=1.72,shadow=e.type==='human'||(e.morph&&e.stage===0&&e.kind!=='doctor')||(e.kind==='doctor'&&e.stage===0&&e.seed%3!==0),jx=0,alpha=1,lift=0;
+  const p=clamp(1-e.z,0,1);
+  const an=aiName(e,p);if(an&&AIS[an]){drawAI(e,an,zw,sc,foot,x);return}let lum=lightAt(zw)*G.dark,base,worldH=1.72,shadow=e.type==='human'||(e.morph&&e.stage===0&&e.kind!=='doctor')||(e.kind==='doctor'&&e.stage===0&&e.seed%3!==0),jx=0,alpha=1,lift=0;
   if(e.kind==='maiden'){base=maidenSpr(Math.floor(e.phase)%4,p>.7);worldH=1.78;lum=Math.max(lum,.5);alpha=.8+.2*Math.sin(G.t*19+e.seed);lift=sc*.05}
   else if(e.kind==='crawler'){base=crawlerSpr(Math.floor(((e.phase/(Math.PI*2))%1)*4),p>.6);worldH=.65}
   else if(e.kind==='doctor'||e.kind==='docHuman'){
@@ -794,6 +826,28 @@ function drawEnt0(e){
   tx.globalCompositeOperation='source-atop';tx.fillStyle=`rgba(4,6,8,${clamp(1-lum*1.08,0,.88)})`;tx.fillRect(0,0,w,h);tx.globalCompositeOperation='source-over';
   ex.globalAlpha=alpha;ex.drawImage(tmp,X,Y);ex.globalAlpha=1;
 }
+function drawAI(e,an,zw,sc,foot,x){
+  const L=AIS[an],moving=e.speed>0&&e.stage!==.5&&!e.in;
+  const WH={maiden:1.72,tall:2.55,crawlerF:.95,doc1:1.85,doc2:1.95,doc3:2.1,doctorH:1.8,nurseH:1.66,woman:1.66,manager:1.72,suit:1.78,dev:1.76}[an.replace(/[MD]$/,'')]||1.75;
+  const mode=!moving?'still':an==='maiden'?'float':an==='crawlerF'?'crawl':e.run||e.lunging?'run':'walk';
+  const h=Math.max(4,Math.round(sc*WH*2*(an.endsWith('M')?1.04:1))),w=Math.max(2,Math.round(L[0].width*h/L[0].height));
+  const ph=e.phase*(an==='tall'?.7:1),s=Math.sin(ph);
+  let bob=0,sway=0,alpha=1,jx=e.stage===.5?Math.round(rnd(-4,4)):0;
+  if(mode==='walk'||mode==='run')bob=-Math.abs(s)*h*(mode==='run'?.03:.014),sway=s*h*(an==='tall'?.02:.006);
+  if(mode==='float'){bob=Math.sin(G.t*2+e.seed)*h*.012-h*.02;sway=Math.sin(G.t*1.3+e.seed)*h*.01;alpha=.82+.18*Math.sin(G.t*19+e.seed)}
+  if(mode==='crawl')bob=-Math.abs(s)*h*.05,sway=s*h*.03;
+  let lum=lightAt(zw)*G.dark;if(an==='maiden')lum=Math.max(lum,.5);
+  const X=Math.round(x*2-w/2+sway)+jx,Y=Math.round(foot*2-h+bob);
+  if(mode!=='float'){const sw=Math.round(w*.8),shh=Math.max(2,Math.round(w*.09));ex.fillStyle='rgba(0,0,0,.5)';ex.beginPath();ex.ellipse(Math.round(x*2),Math.round(foot*2),sw/2,shh/2,0,0,Math.PI*2);ex.fill()}
+  paintAI(L,w,h,ph,mode);
+  tx.globalCompositeOperation='source-atop';tx.fillStyle=`rgba(4,6,8,${clamp(1-lum*1.08,0,.88)})`;tx.fillRect(0,0,w,h);
+  if(an.endsWith('M')||an.startsWith('doc')&&an!=='doctorH'){tx.fillStyle=`rgba(120,0,0,${.1+.08*Math.sin(G.t*9)})`;tx.fillRect(0,0,w,h)}
+  tx.globalCompositeOperation='source-over';
+  ex.globalAlpha=alpha;ex.drawImage(tmp,X,Y);ex.globalAlpha=1;
+}
+// 점프스케어 얼굴: 그림이 있으면 그것을 비율 그대로
+function faceFor(k){const L=AIS[k==='doctor'||k==='morph'||k==='disguise'?'faceDoc':'faceMaiden'];return L?L[0]:null}
+function drawFace(f,cx,cy,sz){const r=f.width/f.height;ctx.drawImage(f,cx-sz*r/2,cy-sz/2,sz*r,sz)}
 function draw(){
   if(G&&G.ended==='ghost'&&G.endT>1.25){drawAfter(G.endT-1.25);return}
   bx.fillStyle='#000';bx.fillRect(0,0,LW,LH);
@@ -831,20 +885,20 @@ function draw(){
   if(G&&G.hintT>0){ctx.globalAlpha=clamp(G.hintT*2,0,1);ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,AY1*2-40,W,30);ctx.fillStyle='#e9e4da';ctx.font='13px "Noto Sans KR"';ctx.textAlign='center';ctx.fillText(G.hint,W/2,AY1*2-20);ctx.globalAlpha=1}
 }
 function miniScare(){
-  const t=1.1-G.hit,f=scareSpr('maiden');
+  const t=1.1-G.hit,AF=faceFor(G.hitKind||'maiden'),f=AF||scareSpr('maiden');
   if(t<.05){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);return}
-  if(t<.5){ctx.globalAlpha=1-t*1.4;const sz=96*(3.6+t*2);ctx.drawImage(f,W/2-sz/2+rnd(-8,8),H*.42-sz/2+rnd(-8,8),sz,sz);ctx.globalAlpha=1}
+  if(t<.5){ctx.globalAlpha=1-t*1.4;const sz=AF?H*(.95+t*.6):96*(3.6+t*2);drawFace(f,W/2+rnd(-8,8),H*.45+rnd(-8,8),sz);ctx.globalAlpha=1}
   ctx.fillStyle=`rgba(140,0,0,${.45*G.hit})`;ctx.fillRect(0,0,W,H);
 }
 function jumpscare(){
   // 화면을 꽉 채우는 얼굴: 번쩍 → 확 다가옴 → 붉은 색 어긋남 · 화면 찢김
-  const t=G.endT,k=G.killer?G.killer.kind:'maiden',f=scareSpr(k==='tall'?'tall':'maiden');
+  const t=G.endT,k=G.killer?G.killer.kind:'maiden',AF=faceFor(k),f=AF||scareSpr(k==='tall'?'tall':'maiden');
   if(t<.07){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);return}
   ctx.fillStyle='rgba(0,0,0,.85)';ctx.fillRect(0,0,W,H);
-  const z=4.2+t*2.4,sz=96*z,cx=W/2+rnd(-10,10),cy=H*.44+rnd(-10,10);
+  const z=AF?1.15+t*.7:4.2+t*2.4,sz=(AF?H:96)*z,cx=W/2+rnd(-10,10),cy=H*.47+rnd(-10,10);
   ctx.imageSmoothingEnabled=false;
-  ctx.globalAlpha=.55;ctx.drawImage(f,cx-sz/2+7,cy-sz/2,sz,sz);ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(255,0,0,.6)';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='source-over';
-  ctx.globalAlpha=1;ctx.drawImage(f,cx-sz/2,cy-sz/2,sz,sz);
+  ctx.globalAlpha=.55;drawFace(f,cx+7,cy,sz);ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(255,0,0,.6)';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;drawFace(f,cx,cy,sz);
   for(let i=0;i<5;i++){const y=Math.random()*H|0,h=4+Math.random()*18|0;ctx.drawImage(cv,0,y*scale,cv.width,h*scale,rnd(-30,30),y,W,h)}
   ctx.fillStyle=`rgba(120,0,0,${.25+.2*Math.sin(t*40)})`;ctx.fillRect(0,0,W,H);
   for(let i=0;i<400;i++){ctx.fillStyle=Math.random()<.5?'#000':'#fff';ctx.fillRect(Math.random()*W|0,Math.random()*H|0,2,2)}
@@ -863,16 +917,19 @@ function drawAfter(t){
   b.fillStyle='#3a3d42';b.fillRect(159,26,2,96);b.fillStyle='#16171a';b.fillRect(144,26,32,9);
   b.fillStyle=(T*3|0)%2?'#d8d8d8':'#909090';b.font='bold 8px monospace';b.textAlign='center';b.fillText('4',160,33);
   const me=humanSpr({look:'suit',hair:'#0e0e10',style:'short',skin:0,pants:0,glasses:false,seed:3,run:false},-1,-1);
-  tmp.width=46;tmp.height=108;tx.imageSmoothingEnabled=false;tx.drawImage(me,0,0,46,108);tx.globalCompositeOperation='source-atop';tx.fillStyle='#141414';tx.fillRect(0,0,46,108);tx.globalCompositeOperation='source-over';
-  b.drawImage(tmp,118,68);
+  const ME=AIS.suit?AIS.suit[2]||AIS.suit[0]:me,mw0=AIS.suit?Math.round(108*ME.width/ME.height):46;
+  tmp.width=mw0;tmp.height=108;tx.imageSmoothingEnabled=!!AIS.suit;tx.drawImage(ME,0,0,mw0,108);tx.globalCompositeOperation='source-atop';tx.fillStyle='#141414';tx.fillRect(0,0,mw0,108);tx.globalCompositeOperation='source-over';
+  b.drawImage(tmp,141-tmp.width/2,68);
   const e=G.killer||{kind:'maiden'},look=T>1.8;
-  let m,mw,mh,mx,my;
+  let m,mw,mh,mx,my;const an=aiName(e,1),L=an&&AIS[an];
+  if(L){m=L[0];mh=an==='crawlerF'?60:an==='tall'?150:an.startsWith('doc')?122:112;mw=Math.round(m.width*mh/m.height);mx=196-mw/2;my=(an==='crawlerF'?176:170)-mh;b.imageSmoothingEnabled=true;b.drawImage(m,mx+(look&&Math.random()<.15?2:0),my,mw,mh);b.imageSmoothingEnabled=false}
+  else{
   if(e.kind==='crawler'){m=crawlerSpr((T*4|0)%4,look);mw=96;mh=56;mx=124;my=124}
   else if(e.kind==='tall'){m=tallSpr(0);mw=46;mh=160;mx=172;my=12}
   else if(e.kind==='maiden'){m=maidenSpr((T*2|0)%4,look);mw=50;mh=122;mx=170;my=52}
   else if(e.kind==='doctor'){m=pickScale(docSpr(e.who,3,(T*3|0)%4)||maidenSpr(0,look),120);mw=120;mh=120;mx=140;my=48}
   else{m=humanSpr(e,-1,e.disguise?2:-1);mw=46;mh=108;mx=172;my=66}
-  b.drawImage(m,mx+(look&&Math.random()<.15?2:0),my,mw,mh);
+  b.drawImage(m,mx+(look&&Math.random()<.15?2:0),my,mw,mh);}
   // 흑백 · 잡음 · 주사선
   const id=b.getImageData(0,0,LW,LH),d=id.data;
   for(let i=0;i<d.length;i+=4){const y=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)*1.05+(Math.random()-.5)*46;d[i]=d[i+1]=d[i+2]=clamp(y,0,255)}
