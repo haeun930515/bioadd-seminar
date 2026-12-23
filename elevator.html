@@ -538,6 +538,26 @@ function renderCorridor(dark){
 
 /* ====================== 엘리베이터 안 (한 번만 그려 둔다) ====================== */
 let INTERIOR=null,DOORL=null,DOORR=null,VIGNETTE=null;
+/* ---- 그려진 복도 배경 (Higgsfield 생성 → 64색 도트 처리). 소실점을 CX,CY 에 맞춘다 ---- */
+const BGS={office:{vx:.5,vy:.493},clinic:{vx:.501,vy:.496},surgery:{vx:.493,vy:.45},basement:{vx:.499,vy:.504},lobby:{vx:.481,vy:.47}};
+Object.entries(BGS).forEach(([k,b])=>{const i=new Image();i.onload=()=>b.img=i;i.src='assets/bg/'+k+'.png'});
+// 층별 배경: 꼭대기 사무실 → 피부과·성형외과 → 피 묻은 수술층 → 지하 같은 설비층 → 1층 로비
+const bgFor=f=>f>=15?'office':f>=10?'clinic':f>=5?'surgery':f>=2?'basement':'lobby';
+let BG={wall:1.49};
+function drawBG(jit,dark){
+  BG=Object.assign(BGS[bgFor(G?G.floor:CFG.top)],{wall:1.49});if(!BG.img)return;
+  const im=BG.img,x0=CX*2-im.width*BG.vx+jit,y0=CY*2-im.height*BG.vy;
+  ctx.save();ctx.beginPath();ctx.rect(AX0*2,AY0*2,AW*2,AH*2);ctx.clip();
+  ctx.drawImage(im,Math.round(x0),Math.round(y0));
+  // 꺼진 형광등 구간은 그 깊이의 링 모양으로 어둡게
+  const L=LSTATE.map(l=>l.level),ring=(z0,z1,a)=>{if(a<=0)return;const r=z=>{const d=FOC*EYE/z*2;return[CX*2-d*BG.wall+jit,CY*2-d,d*BG.wall*2,d*2]};
+    ctx.fillStyle=`rgba(0,0,0,${a})`;ctx.beginPath();ctx.rect(...r(z0));const q=r(z1);ctx.rect(q[0]+q[2],q[1],-q[2],q[3]);ctx.fill()};
+  LZ.forEach((lz,k)=>ring(Math.max(.9,lz-1.75),lz+1.75,(1-L[k])*.82));
+  ring(LZ[LZ.length-1]+1.75,400,.55);
+  const avg=L.reduce((a,b)=>a+b,0)/L.length,lum=clamp(dark*(.45+.55*avg),0,1);
+  if(lum<1){ctx.fillStyle=`rgba(0,0,0,${1-lum})`;ctx.fillRect(AX0*2,AY0*2,AW*2,AH*2)}
+  ctx.restore();
+}
 function steel(x,c,w,h,base,R){
   x.fillStyle=base;x.fillRect(c[0],c[1],w,h);
   for(let i=0;i<w;i++){const v=R()*30-15;x.fillStyle=v>0?`rgba(255,255,255,${v/520})`:`rgba(0,0,0,${-v/520})`;x.fillRect(c[0]+i,c[1],1,h)}
@@ -607,7 +627,6 @@ function loadSamples(){
 function onsets(buf){const x=buf.getChannelData(0),sr=buf.sampleRate,win=Math.floor(sr*.01),out=[];let last=-9,mx=0;for(let i=0;i<x.length;i++)mx=Math.max(mx,Math.abs(x[i]));
   for(let i=0;i<x.length;i+=win){let e=0;for(let j=0;j<win&&i+j<x.length;j++)e+=x[i+j]*x[i+j];e=Math.sqrt(e/win);if(e>mx*.08&&(i/sr-last)>.35){out.push(Math.max(0,i/sr-.015));last=i/sr}}return out}
 function play(k,o={}){if(!AC||muted||!BUF[k])return false;const sNode=AC.createBufferSource(),g=AC.createGain();sNode.buffer=BUF[k];sNode.playbackRate.value=o.rate||1;g.gain.value=o.vol??1;sNode.connect(g);g.connect(master);sNode.start(0,o.offset||0,o.dur);return true}
-window.__snd=()=>({bufs:Object.keys(BUF),steps:STEP_ON.length,loops:Object.keys(LOOPS),state:AC&&AC.state});
 function startLoops(){['buzz','amb','drone'].forEach(k=>{if(BUF[k]&&!LOOPS[k]){const sNode=AC.createBufferSource(),g=AC.createGain();sNode.buffer=BUF[k];sNode.loop=true;g.gain.value=0;sNode.connect(g);g.connect(master);sNode.start();LOOPS[k]={g}}});ambience()}
 function setLoop(k,v){if(LOOPS[k])LOOPS[k].g.gain.setTargetAtTime(muted?0:v,AC.currentTime,.3)}
 function ambience(){const playing=S==='play'&&G&&!G.ended;setLoop('buzz',playing?.55:.15);setLoop('amb',playing?.4:.25);if(hum&&LOOPS.buzz)hum.g.gain.value=0}
@@ -798,7 +817,7 @@ function draw(){
   // 화면에 합치기: 복도(도트) → 인물(2배 도트) → 엘리베이터 안
   ctx.setTransform(scale,0,0,scale,0,0);ctx.imageSmoothingEnabled=false;
   const jit=G&&G.dark<.85?Math.round(rnd(-2,2)):0;
-  ctx.drawImage(buf,jit,0,W,H);ctx.drawImage(ebuf,jit,0);ctx.drawImage(ibuf,0,0,W,H);
+  ctx.drawImage(buf,jit,0,W,H);drawBG(jit,G?G.dark:.75);ctx.drawImage(ebuf,jit,0);ctx.drawImage(ibuf,0,0,W,H);
   if(G&&G.dark<1){ctx.fillStyle=`rgba(0,0,0,${(1-G.dark)*1.4})`;ctx.fillRect(0,0,W,H)}
   ctx.drawImage(VIGNETTE,0,0,W,H);
   if(G&&G.ended==='ghost')jumpscare();
