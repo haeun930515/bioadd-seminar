@@ -120,7 +120,7 @@ const HSTYLES=['short','part','long','buzz','perm'];
 const SPR=new Map();
 const segDist=(px,py,ax,ay,bx_,by_)=>{const vx=bx_-ax,vy=by_-ay,wx=px-ax,wy=py-ay,t=clamp((wx*vx+wy*vy)/(vx*vx+vy*vy||1),0,1),dx=wx-vx*t,dy=wy-vy*t;return [Math.sqrt(dx*dx+dy*dy),t]};
 function canvasImg(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');return {c,x,im:x.createImageData(w,h)}}
-function painter(im,w){const d=im.data;return (u,v,col,k=1,a=255)=>{u=Math.round(u);v=Math.round(v);if(u<0||v<0||u>=w||v>=im.height)return;const i=(v*w+u)*4;d[i]=clamp(col[0]*k,0,255);d[i+1]=clamp(col[1]*k,0,255);d[i+2]=clamp(col[2]*k,0,255);d[i+3]=a}}
+function painter(im,w){const d=im.data;return (u,v,col,k=1,a=255)=>{u=Math.round(u);v=Math.round(v);if(u<0||v<0||u>=w||v>=im.height)return;const i=(v*w+u)*4;k=Math.round(k*6+BAYER[(v&3)*4+(u&3)]-.5)/6;d[i]=clamp(col[0]*k,0,255);d[i+1]=clamp(col[1]*k,0,255);d[i+2]=clamp(col[2]*k,0,255);d[i+3]=a}}
 // 가장자리 픽셀을 어둡게 → 도트 외곽선
 function outline(im,w,h){const d=im.data,a=new Uint8Array(w*h);for(let i=0;i<w*h;i++)a[i]=d[i*4+3]>40?1:0;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!a[i])continue;if(x===0||y===0||x===w-1||y===h-1||!a[i-1]||!a[i+1]||!a[i-w]||!a[i+w]){d[i*4]*=.5;d[i*4+1]*=.5;d[i*4+2]*=.5}}}
@@ -202,6 +202,12 @@ function paintHuman(o){
     const e=((u-hcx)/(rx+1))**2+((v-hcy+.5)/(ry+1))**2;if(e>1)continue;const du=Math.abs(u-hcx);
     let isH=o.style==='buzz'?v<hcy-5:o.style==='perm'?(v<hcy-3||(du>=rx-2.2&&v<hcy+2)):(v<hcy-4||(du>=rx-1.5&&v<hcy+1)||(v<hcy-2&&n(u,0)>.45));
     if(!isH)continue;let k=.78+.38*n(u,(v/2)|0);if(v<=hcy-ry+1)k*=1.15;if(o.style==='part'&&u===hcx-3&&v<hcy-4)k=1.45;if(o.style==='perm')k*=((u+v)%3===0?1.35:.85);put(u,v,hair,k)}
+  if(st>=2){
+    const P=put;
+    for(let v=hcy-ry+2;v<=hcy+ry;v++){const w=Math.max(0,2.6-Math.abs(v-hcy-2)*.22);for(let u=Math.floor(hcx-w);u<=hcx+w;u++)P(u,v,[30,4,6],1)}
+    for(let v=hcy-ry+3;v<=hcy+ry-1;v+=2){P(hcx-3,v,[232,226,208]);P(hcx+3,v+1,[232,226,208])}
+    for(let v=30;v<=46;v+=3)for(let u=17;u<=31;u++){if(Math.abs(u-24)<2)continue;P(u,v,[218,206,186],1);P(u,v+1,[80,10,12],1)}
+  }
   outline(im,SW,SH);x.putImageData(im,0,0);return c;
 }
 function paintGhost(frame,red){
@@ -246,72 +252,118 @@ function pickScale(base,hScreen){
   if(!v[4])v[4]=scale2x(v[2]);return v[4];
 }
 
-/* ---- 처녀귀신: 4프레임 (몸이 흔들리며 한 발씩 끌듯이 다가온다) ---- */
+/* ---- 처녀귀신 v3: 목이 꺾인 채 발끝으로 선다. 머리카락 틈으로 충혈된 눈 하나와 찢어진 입꼬리 ---- */
 function paintMaiden(frame,red){
-  const {c,x,im}=canvasImg(SW,GH),put0=painter(im,SW),n=(u,v)=>hash(u*11+3,v*17+5),pale=[226,230,222];
-  const sway=[-1,0,1,0][frame],tilt=[1,0,-1,0][frame],arm=[2,0,-2,0][frame];
+  const {c,x,im}=canvasImg(SW,GH),put0=painter(im,SW),n=(u,v)=>hash(u*11+3,v*17+5);
+  const sway=[-1,0,1,0][frame],twitch=frame===2?1:0;
   const put=(u,v,col,k,a)=>put0(u+Math.round(sway*(1-v/GH)),v,col,k,a);
-  for(let v=22;v<=113;v++){const hw=lerp(11,18,(v-22)/80);for(let u=Math.floor(24-hw);u<=Math.ceil(24+hw);u++){const r=(u-24)/hw;if(Math.abs(r)>1)continue;
-    const hem=100+Math.floor(n(u,frame*5)*12)-((u+frame)%3)*2;if(v>hem)continue;
-    let k=1.02-.26*r*r+.07*Math.sin(u*.9+v*.05+frame)-(r>.3?.06:0),col=pale;if(n((u/2)|0,(v/3)|0)>.94)col=[168,150,122];
-    put(u,v,col,k,v>78?Math.max(50,255-(v-78)*6):255)}}
-  [-1,1].forEach(s=>{const ax=24+s*12,ay=26,hx=24+s*13.8+(s<0?arm:-arm)*.5,hy=76+(s<0?arm:-arm);
-    for(let v=ay;v<=hy+2;v++)for(let u=Math.floor(Math.min(ax,hx)-3);u<=Math.ceil(Math.max(ax,hx)+3);u++){const [dd]=segDist(u,v,ax,ay,hx,hy);if(dd<=2.1)put(u,v,[206,211,203],1-.28*(dd/2.1))}
-    for(let k=-1;k<=1;k++)for(let v=hy;v<=hy+8;v++)put(hx+k*1.3,v,[182,186,178],v>hy+6?.45:.9)});
-  const hx0=24+tilt;
-  for(let v=1;v<=22;v++)for(let u=16;u<=32;u++)if(((u-hx0)/7.5)**2+((v-11)/9.5)**2<=1)put(u,v,[200,206,198],.95);
-  for(let v=0;v<=68;v++)for(let u=9;u<=39;u++){const du=u-hx0,hw=v<11?Math.sqrt(Math.max(0,1-((v-11)/11)**2))*9.2:lerp(9.2,12.4,Math.min(1,(v-11)/20))-Math.max(0,v-40)*.12;
-    if(Math.abs(du)>hw)continue;if(v>48+Math.floor(n(u,7+frame)*20))continue;
-    if(u>=hx0-1&&u<=hx0+1&&v>=7&&v<=24&&!(u===hx0-1&&v>18))continue;
-    let k=.5+.6*n(u,(v/4)|0);if(u%3===0)k*=1.35;put(u,v,[14,14,22],k)}
-  put(hx0+1,12,red?[255,40,40]:[238,234,224]);put(hx0+1,13,red?[140,18,18]:[110,110,110]);if(red)put(hx0,12,[255,120,120]);
+  const dress=[222,224,214],blood=[104,12,14],dried=[70,20,18],skin=[196,202,192],nail=[40,34,30];
+  // 원피스: 피 얼룩이 가슴에서 아래로 흘러내린다
+  for(let v=22;v<=108;v++){const hw=lerp(10,16,(v-22)/80);for(let u=Math.floor(24-hw);u<=Math.ceil(24+hw);u++){const r=(u-24)/hw;if(Math.abs(r)>1)continue;
+    const hem=98+Math.floor(n(u,frame*5)*10)-((u+frame)%3)*2;if(v>hem)continue;
+    let col=dress,k=1.02-.3*r*r+.08*Math.sin(u*1.1+v*.07+frame)-(r>.3?.08:0);
+    const drip=n(u,1)>.6?24+n(u,2)*40:0;
+    if((Math.abs(u-22)<5&&v>28&&v<40)||(drip&&v>34&&v<34+drip&&Math.abs(u-22)<7))col=v<44?blood:dried;
+    if(n((u/2)|0,(v/3)|0)>.93)col=[150,136,110];
+    put(u,v,col,k,v>80?Math.max(70,255-(v-80)*7):255)}}
+  // 발끝으로 선 맨발 (바닥에 닿을 듯 말 듯)
+  [21,27].forEach((fx,i)=>{for(let v=104;v<=113;v++)for(let u=fx-1;u<=fx+1;u++)put(u,v,skin,v>110?.6:.9);put(fx,114,nail)});
+  // 팔: 한쪽은 축 늘어지고, 한쪽은 팔꿈치가 반대로 꺾였다
+  const limb=(pts,w,col)=>{for(let s=0;s<pts.length-1;s++){const [ax,ay]=pts[s],[bx_,by_]=pts[s+1];for(let v=Math.floor(Math.min(ay,by_)-w-1);v<=Math.max(ay,by_)+w+1;v++)for(let u=Math.floor(Math.min(ax,bx_)-w-1);u<=Math.ceil(Math.max(ax,bx_)+w+1);u++){const [dd]=segDist(u,v,ax,ay,bx_,by_);if(dd<=w)put(u,v,col,1-.32*(dd/w))}}};
+  limb([[12,26],[10,52],[11,80]],1.9,skin);
+  limb([[36,26],[42,46-twitch*2],[34,60+twitch]],1.9,skin);put(42,46-twitch*2,[150,156,146]);
+  [[11,80],[34,60+twitch]].forEach(([hx,hy],i)=>{for(let f=-2;f<=2;f++)for(let v=0;v<=9;v++){put(hx+f*1.1+(i?f*.3*v/9:0),hy+v,[176,182,172],v>7?.4:.92)}});
+  // 꺾인 목과 머리 (오른쪽으로 크게 기운다)
+  const hx0=29,hy0=13,lean=.42;
+  for(let v=14;v<=24;v++)for(let u=22;u<=27;u++)put(u+Math.round((24-v)*lean*.6),v,skin,.8);
+  for(let v=1;v<=24;v++)for(let u=14;u<=40;u++){const cx=hx0+(v-hy0)*-lean;if(((u-cx)/7.2)**2+((v-hy0)/9.5)**2<=1)put(u,v,skin,.98-.18*((u-cx)/7.2))}
+  // 긴 젖은 머리카락 (윤기 줄)
+  for(let v=0;v<=72;v++)for(let u=8;u<=42;u++){const cx=hx0+(Math.min(v,24)-hy0)*-lean,du=u-cx,hw=v<12?Math.sqrt(Math.max(0,1-((v-12)/12)**2))*9.4:lerp(9.4,12.6,Math.min(1,(v-12)/22))-Math.max(0,v-44)*.14;
+    if(Math.abs(du)>hw)continue;if(v>50+Math.floor(n(u,7+frame)*22))continue;
+    if(du>=-.5&&du<=2.5&&v>=6&&v<=22)continue;                                  // 얼굴이 보이는 틈
+    let k=.42+.5*n(u,(v/5)|0);if((u*7+frame)%5===0)k=1.25;put(u,v,[16,16,24],k)}
+  // 충혈된 눈 하나 + 찢어진 입꼬리
+  const ex=Math.round(hx0+1-(10-hy0)*-lean),ey=10;
+  put(ex,ey,[236,226,214]);put(ex+1,ey,[236,226,214]);put(ex+2,ey,[220,190,180]);put(ex+1,ey,red?[255,20,20]:[10,8,8]);
+  put(ex,ey-1,[150,40,40],.8);put(ex+2,ey+1,[150,40,40],.8);
+  for(let i=0;i<4;i++)put(ex+i*.5,ey+7+i*.6,[40,6,8]);put(ex+1,ey+8,[230,226,210]);
   outline(im,SW,GH);x.putImageData(im,0,0);return c;
 }
 
-/* ---- 기어오는 귀신: 네 발로 기어 온다 (96×56, 실제 높이 0.65m) ---- */
 const CW=96,CH=56;
+/* ---- 기어오는 귀신 v3: 몸을 뒤로 꺾은 거미 자세. 머리는 거꾸로 매달려 입을 벌린다 ---- */
 function paintCrawler(frame,red){
-  const {c,x,im}=canvasImg(CW,CH),put=painter(im,CW),n=(u,v)=>hash(u*5+9,v*7+1),pale=[214,218,210],skin=[196,201,193];
-  const ph=frame/4*Math.PI*2,la=Math.sin(ph),ra=Math.sin(ph+Math.PI);
-  const limb=(x0,y0,x1,y1,x2,y2,w,col)=>{[[x0,y0,x1,y1],[x1,y1,x2,y2]].forEach(([a,b,cc,d])=>{for(let v=Math.floor(Math.min(b,d)-w-1);v<=Math.max(b,d)+w+1;v++)for(let u=Math.floor(Math.min(a,cc)-w-1);u<=Math.ceil(Math.max(a,cc)+w+1);u++){const [dd]=segDist(u,v,a,b,cc,d);if(dd<=w)put(u,v,col,1-.3*(dd/w))}})};
-  // 뒷다리 (거미처럼 무릎이 위로)
-  limb(38,22,24,8+la*3,16,46,2,skin);limb(58,22,72,8+ra*3,80,46,2,skin);
-  // 등 (흰 옷)
-  for(let v=8;v<=34;v++)for(let u=26;u<=70;u++){const e=((u-48)/22)**2+((v-22)/13)**2;if(e<=1)put(u,v,pale,1.05-.3*e-(u>52?.08:0)-(n(u>>1,v>>2)>.93?.3:0))}
-  // 앞팔 (팔꿈치가 바깥으로 꺾인다)
-  limb(36,30,14,26+la*6,22+la*2,52,2.3,skin);limb(60,30,82,26+ra*6,74-ra*2,52,2.3,skin);
-  [[22+la*2,52],[74-ra*2,52]].forEach(([hx,hy])=>{for(let k=-2;k<=2;k++)for(let v=hy-1;v<=hy+2;v++)put(hx+k*1.4,v,[170,174,166],.9)});
-  // 머리: 바닥까지 늘어진 머리카락
-  for(let v=18;v<=40;v++)for(let u=38;u<=58;u++)if(((u-48)/8)**2+((v-29)/9)**2<=1)put(u,v,[196,202,194]);
-  for(let v=16;v<=55;v++)for(let u=36;u<=60;u++){const hw=v<29?Math.sqrt(Math.max(0,1-((v-29)/13)**2))*10:10+(v-29)*.12;if(Math.abs(u-48)>hw)continue;if(v>44+Math.floor(n(u,3+frame)*12))continue;
-    if(u>=47&&u<=49&&v>=24&&v<=36)continue;let k=.5+.6*n(u,(v/4)|0);if(u%3===0)k*=1.35;put(u,v,[14,14,22],k)}
-  put(49,28,red?[255,40,40]:[238,234,224]);put(49,29,red?[140,18,18]:[110,110,110]);
+  const {c,x,im}=canvasImg(CW,CH),put=painter(im,CW),n=(u,v)=>hash(u*5+9,v*7+1),skin=[198,204,194],dress=[218,220,210];
+  const ph=frame/4*Math.PI*2,a=Math.sin(ph),b=Math.sin(ph+Math.PI);
+  const limb=(pts,w,col)=>{for(let s=0;s<pts.length-1;s++){const [ax,ay]=pts[s],[bx_,by_]=pts[s+1];for(let v=Math.floor(Math.min(ay,by_)-w-1);v<=Math.max(ay,by_)+w+1;v++)for(let u=Math.floor(Math.min(ax,bx_)-w-1);u<=Math.ceil(Math.max(ax,bx_)+w+1);u++){const [dd]=segDist(u,v,ax,ay,bx_,by_);if(dd<=w)put(u,v,col,1-.32*(dd/w))}}};
+  // 뒤쪽 다리: 무릎이 하늘로 솟는다
+  limb([[40,16],[28,2+a*2],[22,50]],2.2,skin);limb([[56,16],[68,2+b*2],[74,50]],2.2,skin);
+  // 뒤로 꺾인 몸 (배가 위로) + 늘어진 원피스
+  for(let v=6;v<=30;v++)for(let u=28;u<=68;u++){const e=((u-48)/20)**2+((v-17)/11)**2;if(e<=1)put(u,v,v<14?skin:dress,1.05-.32*e-(n(u>>1,v>>2)>.9?.25:0))}
+  for(let u=30;u<=66;u++){const len=6+Math.floor(n(u,frame)*8);for(let v=26;v<26+len;v++)put(u,v,dress,.85,v>30?150:255)}
+  // 앞팔: 팔꿈치가 위로 꺾여 바닥을 짚는다 (긴 손가락)
+  limb([[38,26],[18,16+a*5],[14,52]],2.4,skin);limb([[58,26],[78,16+b*5],[82,52]],2.4,skin);
+  put(18,16+a*5,[150,156,146]);put(78,16+b*5,[150,156,146]);
+  [[14,52],[82,52]].forEach(([hx,hy],i)=>{for(let f=-2;f<=2;f++)for(let k=0;k<6;k++)put(hx+f*1.5+(i?1:-1)*k*.4,hy+k*.25,[176,182,172],k>4?.4:.9)});
+  // 거꾸로 매달린 머리: 위쪽이 턱, 아래쪽이 이마. 벌어진 입 · 검은 눈
+  const hx=48,hy=38;
+  for(let v=hy-10;v<=hy+10;v++)for(let u=hx-8;u<=hx+8;u++)if(((u-hx)/8)**2+((v-hy)/10)**2<=1)put(u,v,skin,.95-.15*((u-hx)/8));
+  for(let v=hy-8;v<=hy-1;v++)for(let u=hx-3;u<=hx+3;u++)if(((u-hx)/3.4)**2+((v-hy+4.5)/4.2)**2<=1)put(u,v,[22,4,6]);
+  for(let u=hx-3;u<=hx+3;u+=2){put(u,hy-8,[232,228,212]);put(u+1,hy-1,[232,228,212])}
+  [[-3,4],[3,4]].forEach(([dx,dy])=>{put(hx+dx,hy+dy,[6,4,4]);put(hx+dx+1,hy+dy,[6,4,4]);put(hx+dx,hy+dy+1,[6,4,4]);if(red)put(hx+dx,hy+dy,[255,30,30])});
+  // 바닥에 고인 머리카락
+  for(let v=hy+6;v<=CH-1;v++)for(let u=hx-14;u<=hx+14;u++){const hw=8+(v-hy-6)*.9;if(Math.abs(u-hx)>hw)continue;if(n(u,v>>2)>.82)continue;put(u,v,[14,14,22],.4+.5*n(u,(v/3)|0))}
   outline(im,CW,CH);x.putImageData(im,0,0);return c;
 }
 
-/* ---- 키 큰 창백한 남자: 2.3m, 팔이 무릎까지 (48×150) ---- */
-const TH=150;
+/* ---- 키 큰 남자 v3: 2.4m, 귀까지 찢어진 웃음, 텅 빈 눈 속 붉은 점, 무릎 아래까지 내려오는 손가락 ---- */
+const TH2=160;
 function paintTall(frame){
-  const {c,x,im}=canvasImg(SW,TH),put=painter(im,SW),n=(u,v)=>hash(u*3+5,v*9+2),skin=[208,210,202],cloth=[46,46,52];
-  const ph=frame/8*Math.PI*2;
-  [0,1].forEach(i=>{const sx=i?1:-1,fw=Math.sin(ph+i*Math.PI),lf=Math.max(0,Math.cos(ph+i*Math.PI))*4,hx=24+sx*4,top=72,fy=Math.round(144+fw*2-lf),fx=hx+sx*.5;
-    for(let v=top;v<=fy;v++){const t=(v-top)/(fy-top),cx=lerp(hx,fx,t),hw=lerp(3.2,2.2,t);for(let u=Math.floor(cx-hw);u<=Math.ceil(cx+hw);u++){if(Math.abs(u-cx)>hw)continue;put(u,v,t<.55?cloth:skin,1.05-.3*((u-cx)/hw)**2)}}
-    for(let u=Math.floor(fx-4);u<=fx+4;u++){put(u,fy+1,skin,.8);put(u,fy+2,skin,.7)}});
-  for(let v=24;v<=74;v++){const hw=v<29?lerp(6,10,(v-24)/5):lerp(10,7,(v-29)/45);for(let u=Math.floor(24-hw);u<=Math.ceil(24+hw);u++){const r=(u-24)/hw;if(Math.abs(r)>1)continue;
-    let k=1.02-.3*r*r;if(n(u,v>>1)>.9)k*=.7;put(u,v,cloth,k)}}
-  // 갈비뼈가 보이는 찢어진 옷
-  for(let v=36;v<=52;v+=4)for(let u=19;u<=29;u++)if(n(u,v)>.4)put(u,v,skin,.75);
-  [0,1].forEach(i=>{const sx=i?1:-1,sw=Math.sin(ph+i*Math.PI)*1.5,ax=24+sx*9,ay=28,hx=24+sx*(12+sw*.4),hy=104+sw*2;
-    for(let v=ay;v<=hy+10;v++)for(let u=Math.floor(Math.min(ax,hx)-3);u<=Math.ceil(Math.max(ax,hx)+3);u++){const [dd]=segDist(u,v,ax,ay,hx,hy);if(dd<=1.8)put(u,v,skin,1-.3*(dd/1.8))}
-    for(let k=-1;k<=1;k++)for(let v=hy;v<=hy+11;v++)put(hx+k*1.2,v,[150,150,146],v>hy+8?.5:.9)});
-  for(let v=20;v<=26;v++)for(let u=22;u<=26;u++)put(u,v,skin,.75);
-  for(let v=2;v<=21;v++)for(let u=17;u<=31;u++){const e=((u-24)/6)**2+((v-11)/9.5)**2;if(e<=1)put(u,v,skin,1.05-.2*((u-24)/6)-.1*e)}
-  for(let v=8;v<=11;v++){put(21,v,[6,6,8]);put(22,v,[6,6,8]);put(26,v,[6,6,8]);put(27,v,[6,6,8])}
-  for(let u=19;u<=29;u++)put(u,16+Math.round(Math.abs(u-24)*-.25),[40,10,12]);
-  outline(im,SW,TH);x.putImageData(im,0,0);return c;
+  const {c,x,im}=canvasImg(SW,TH2),put=painter(im,SW),n=(u,v)=>hash(u*3+5,v*9+2),skin=[214,214,204],cloth=[34,34,40];
+  const ph=frame/8*Math.PI*2,tilt=Math.round(Math.sin(ph*.5)*1.5);
+  [0,1].forEach(i=>{const sx=i?1:-1,fw=Math.sin(ph+i*Math.PI),lf=Math.max(0,Math.cos(ph+i*Math.PI))*4,hx=24+sx*4,top=78,fy=Math.round(154+fw*2-lf),fx=hx+sx*.4;
+    for(let v=top;v<=fy;v++){const t=(v-top)/(fy-top),cx=lerp(hx,fx,t),hw=lerp(3,1.8,t);for(let u=Math.floor(cx-hw);u<=Math.ceil(cx+hw);u++){if(Math.abs(u-cx)>hw)continue;put(u,v,t<.6?cloth:skin,1.05-.3*((u-cx)/hw)**2)}}
+    for(let u=Math.floor(fx-4);u<=fx+4;u++){put(u,fy+1,skin,.75);put(u,fy+2,skin,.6)}});
+  for(let v=26;v<=80;v++){const hw=v<31?lerp(5,9.5,(v-26)/5):lerp(9.5,6,(v-31)/49);for(let u=Math.floor(24-hw);u<=Math.ceil(24+hw);u++){const r=(u-24)/hw;if(Math.abs(r)>1)continue;let k=1-.3*r*r;if(n(u,v>>1)>.9)k*=.6;put(u,v,cloth,k)}}
+  for(let v=38;v<=56;v+=3)for(let u=19;u<=29;u++)if(n(u,v)>.35)put(u,v,skin,.7+.2*(v%2));        // 찢어진 옷 사이 갈비뼈
+  [0,1].forEach(i=>{const sx=i?1:-1,ax=24+sx*8.5,ay=30,hx=24+sx*11,hy=116;
+    for(let v=ay;v<=hy+2;v++)for(let u=Math.floor(Math.min(ax,hx)-3);u<=Math.ceil(Math.max(ax,hx)+3);u++){const [dd]=segDist(u,v,ax,ay,hx,hy);if(dd<=1.7)put(u,v,skin,1-.3*(dd/1.7))}
+    put(ax+sx*1.3,(ay+hy)/2,[170,170,162]);
+    for(let f=-2;f<=2;f++)for(let v=hy;v<=hy+16;v++)put(hx+f*1.1+sx*(v-hy)*.08,v,[160,160,152],v>hy+13?.4:.88)});
+  for(let v=20;v<=27;v++)for(let u=22;u<=26;u++)put(u+tilt*.5,v,skin,.72);
+  const hx0=24+tilt;
+  for(let v=2;v<=22;v++)for(let u=16;u<=32;u++){const e=((u-hx0)/6.2)**2+((v-11)/9.6)**2;if(e<=1)put(u,v,skin,1.04-.22*((u-hx0)/6.2)-.1*e-(n(u,v)>.92?.2:0))}
+  // 텅 빈 눈 + 붉은 점
+  [[-3,-2],[2,3]].forEach(([a,b])=>{for(let v=7;v<=11;v++)for(let u=hx0+a-1;u<=hx0+b;u++)put(u,v,[4,4,6]);put(hx0+(a+b)/2,9,[255,30,30])});
+  // 귀까지 찢어진 웃음
+  for(let u=hx0-6;u<=hx0+6;u++){const yy=16-Math.round((Math.abs(u-hx0)/6)**2*3);put(u,yy,[30,6,8]);put(u,yy+1,[60,10,12]);if(u%2===0&&Math.abs(u-hx0)<5)put(u,yy,[230,226,212])}
+  outline(im,SW,TH2);x.putImageData(im,0,0);return c;
 }
+
+/* ---- 게임오버 얼굴 (96×96): 화면을 꽉 채우는 귀신 얼굴 ---- */
+function paintScareFace(kind){
+  const S=96,{c,x,im}=canvasImg(S,S),put=painter(im,S),n=(u,v)=>hash(u*13+kind.length,v*7+3);
+  const skin=kind==='tall'?[214,214,204]:[192,198,188];
+  for(let v=0;v<S;v++)for(let u=0;u<S;u++){const e=((u-48)/34)**2+((v-50)/44)**2;if(e>1)continue;
+    let k=1.02-.32*e-.12*((u-48)/34);if(n(u,v)>.97)k*=.7;
+    const crack=Math.abs(Math.sin(u*.21+v*.05)*12+(v-30))<.7&&u>56&&v<60;if(crack)k*=.45;
+    put(u,v,skin,k)}
+  // 핏줄
+  for(let i=0;i<14;i++){let px=48+(n(i,1)-.5)*50,py=30+n(i,2)*30;for(let s=0;s<14;s++){put(px,py,[120,40,48],.9);px+=n(i,s)-.5;py+=.8}}
+  // 퀭한 눈구멍 + 바늘 같은 동공
+  [[-16],[16]].forEach(([dx])=>{for(let v=32;v<=50;v++)for(let u=48+dx-9;u<=48+dx+9;u++){const e=((u-48-dx)/9)**2+((v-41)/8)**2;if(e<=1)put(u,v,[6,4,6],1);else if(e<=1.5)put(u,v,skin,.45)}
+    put(48+dx,41,[255,40,30]);put(48+dx+1,41,[255,140,120]);for(let v=50;v<=70;v++)if(n(dx,v)>.25)put(48+dx-3+((v/6)|0)%2,v,[110,6,10])});
+  // 쩍 벌어진 입 (세로로 길게)
+  for(let v=60;v<=92;v++)for(let u=30;u<=66;u++){const e=((u-48)/(11+(v-60)*.18))**2+((v-76)/16)**2;if(e<=1)put(u,v,[16,2,4],1-.4*e)}
+  for(let u=34;u<=62;u+=3){for(let k=0;k<4+(u%2)*2;k++)put(u,60+k,[232,226,206],1-k*.1);for(let k=0;k<4;k++)put(u+1,92-k,[220,214,196],1-k*.1)}
+  // 얼굴을 가르는 머리카락
+  if(kind!=='tall')for(let u=0;u<S;u++){const len=n(u,9)*70+(Math.abs(u-48)>26?90:0);for(let v=0;v<len;v++){if(Math.abs(u-48)<20&&v>14&&n(u,v>>3)>.35)continue;put(u,v,[12,12,18],.35+.5*n(u,(v/5)|0))}}
+  outline(im,S,S);x.putImageData(im,0,0);return c;
+}
+
 function maidenSpr(f,red){const k='m'+f+red;if(!SPR.has(k))SPR.set(k,paintMaiden(f,red));return SPR.get(k)}
 function crawlerSpr(f,red){const k='c'+f+red;if(!SPR.has(k))SPR.set(k,paintCrawler(f,red));return SPR.get(k)}
+function scareSpr(kind){const k='face'+kind;if(!SPR.has(k))SPR.set(k,paintScareFace(kind));return SPR.get(k)}
 function tallSpr(f){const k='t'+f;if(!SPR.has(k))SPR.set(k,paintTall(f));return SPR.get(k)}
 
 window.__dbg={humanSpr:(e,f,d)=>humanSpr(e,f,d),maidenSpr,crawlerSpr,tallSpr,pickScale};
@@ -509,7 +561,7 @@ function hint(t,d){G.hint=t;G.hintT=d||2.2}
 const DOOR=.9,worldZ=e=>e.d??(DOOR+e.z*(ZEND-2));
 function update(dt){
   if(S!=='play')return;G.t+=dt;G.hintT=Math.max(0,G.hintT-dt);G.scare=Math.max(0,G.scare-dt);
-  if(G.ended){G.endT+=dt;if(G.endT>(G.ended==='ghost'?2.4:1))showResult();return}
+  if(G.ended){if(G.endT>(G.ended==='ghost'?6.2:1)&&S==='play')showResult();return}
   if(G.doorState==='opening'){G.door=Math.min(1,G.door+dt/.8);if(G.door>=1)G.doorState='open'}
   else if(G.doorState==='closing'){G.door=Math.max(0,G.door-dt/CFG.doorTime);if(G.door<=0)depart()}
   else if(G.doorState==='riding'){G.ride+=dt;G.shown=Math.max(1,Math.round(lerp(G.floor,G.next,clamp(G.ride/G.rideDur,0,1))));if(G.ride>=G.rideDur)arrive()}
@@ -539,7 +591,7 @@ function update(dt){
       if(e.type==='human'&&e.phase-e.lastStep>Math.PI){e.lastStep=e.phase;(e.run?SFX.run:SFX.step)(1-e.z)}
       if(e.z<=0){
         if(G.door>=CFG.enterGap){e.in=true;
-          if(e.type==='ghost'){G.ended='ghost';G.scare=2.4;SFX.scream();ghostDrone(0);return}
+          if(e.type==='ghost'){G.ended='ghost';G.killer=e;G.endT=0;G.endAt=performance.now();SFX.scream();ghostDrone(0);$('#close').classList.remove('on');$('#home').style.visibility=$('#sound').style.visibility='hidden';return}
           if(G.saved<CFG.max){G.saved++;SFX.enter();hint(e.bioadd?'바이오애드랩 동료가 탔습니다. 고마워요!':'탔습니다 · '+G.saved+'명',1.4)}else hint('정원이 다 찼어요',1.4);
         }else e.gone=true;
       }
@@ -562,16 +614,21 @@ function arrive(){
   G.ents=planFloor();
   if(G.floor===2)hint('2층 바이오애드랩. 아직 야근 중인 동료가 있네요',2.6);
 }
-function finish(){G.ended='win';if(G.saved>best){best=G.saved;try{localStorage.setItem('bioadd_elev_best',best)}catch(e){}}}
+function finish(){G.ended='win';G.endAt=performance.now();if(G.saved>best){best=G.saved;try{localStorage.setItem('bioadd_elev_best',best)}catch(e){}}}
 
 /* ====================== 그리기 ====================== */
 function drawEnt(e){
   if(e.delay>0||e.in||e.gone)return;
+  if(e.type==='ghost'&&!(e.morph&&e.stage===0)&&!e.disguise){const step=e.kind==='crawler'?.11:.19;if(e.showD===undefined||G.t>=e.nextShow){e.showD=e.d;e.showPh=e.phase;e.nextShow=G.t+step*(.7+Math.random()*.6)}}
+  else{e.showD=e.d;e.showPh=e.phase}
+  const realD=e.d,realPh=e.phase;e.d=e.showD;e.phase=e.showPh;try{drawEnt0(e)}finally{e.d=realD;e.phase=realPh}
+}
+function drawEnt0(e){
   const zw=worldZ(e),sc=FOC/zw,foot=CY+EYE*sc,x=CX+e.x*HALF*.7*sc;
   const p=clamp(1-e.z,0,1);let lum=lightAt(zw)*G.dark,base,worldH=1.72,shadow=e.type==='human'||(e.morph&&e.stage===0),jx=0,alpha=1,lift=0;
   if(e.kind==='maiden'){base=maidenSpr(Math.floor(e.phase)%4,p>.7);worldH=1.78;lum=Math.max(lum,.5);alpha=.8+.2*Math.sin(G.t*19+e.seed);lift=sc*.05}
   else if(e.kind==='crawler'){base=crawlerSpr(Math.floor(((e.phase/(Math.PI*2))%1)*4),p>.6);worldH=.65}
-  else if(e.kind==='tall'){base=tallSpr(Math.floor(((e.phase/(Math.PI*2))%1)*8));worldH=2.3}
+  else if(e.kind==='tall'){base=tallSpr(Math.floor(((e.phase/(Math.PI*2))%1)*8));worldH=2.4}
   else{base=humanSpr(e,e.speed>0&&!(e.stage===.5)?Math.floor(((e.phase/(Math.PI*2))%1)*8):-1,e.disguise?(p>.62?2:p>.45?1:0):-1);
     if(e.morph&&e.stage===.5)jx=Math.round(rnd(-3,3));}
   const h=Math.max(2,Math.round(sc*worldH*2*(base.height/(e.kind==='human'||e.kind==='disguise'||e.kind==='morph'?SH:base.height)))),w=Math.max(1,Math.round(base.width*h/base.height));
@@ -583,6 +640,7 @@ function drawEnt(e){
   ex.globalAlpha=alpha;ex.drawImage(tmp,X,Y);ex.globalAlpha=1;
 }
 function draw(){
+  if(G&&G.ended==='ghost'&&G.endT>1.25){drawAfter(G.endT-1.25);return}
   bx.fillStyle='#000';bx.fillRect(0,0,LW,LH);
   if(!INTERIOR)buildInterior();
   ex.clearRect(0,0,W,H);
@@ -610,14 +668,62 @@ function draw(){
   if(G&&G.ended==='ghost')jumpscare();
   ctx.fillStyle='rgba(0,0,0,.14)';for(let y=0;y<H;y+=2)ctx.fillRect(0,y,W,.7);
   ctx.fillStyle='rgba(255,255,255,.03)';for(let i=0;i<40;i++)ctx.fillRect(Math.random()*W|0,Math.random()*H|0,1,1);
+  if(G&&G.ended==='ghost')return;
   ctx.fillStyle='#e9e4da';ctx.font='26px VT323, monospace';ctx.textAlign='left';
   ctx.fillText('RESCUE '+String(G?G.saved:0).padStart(2,'0')+'/'+CFG.max,14,H-30);
   if(G&&G.hintT>0){ctx.globalAlpha=clamp(G.hintT*2,0,1);ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,AY1*2-40,W,30);ctx.fillStyle='#e9e4da';ctx.font='13px "Noto Sans KR"';ctx.textAlign='center';ctx.fillText(G.hint,W/2,AY1*2-20);ctx.globalAlpha=1}
 }
 function jumpscare(){
-  const t=G.scare;ctx.fillStyle=`rgba(110,0,0,${.55*clamp(t,0,1)})`;ctx.fillRect(0,0,W,H);
-  const g=maidenSpr(0,true),s=9+(2.4-t)*3;ctx.save();ctx.translate(W/2+rnd(-8,8),H*.4+rnd(-8,8));
-  ctx.drawImage(g,8,0,32,30,-16*s,-15*s,32*s,30*s);ctx.restore();
+  // 화면을 꽉 채우는 얼굴: 번쩍 → 확 다가옴 → 붉은 색 어긋남 · 화면 찢김
+  const t=G.endT,k=G.killer?G.killer.kind:'maiden',f=scareSpr(k==='tall'?'tall':'maiden');
+  if(t<.07){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);return}
+  ctx.fillStyle='rgba(0,0,0,.85)';ctx.fillRect(0,0,W,H);
+  const z=4.2+t*2.4,sz=96*z,cx=W/2+rnd(-10,10),cy=H*.44+rnd(-10,10);
+  ctx.imageSmoothingEnabled=false;
+  ctx.globalAlpha=.55;ctx.drawImage(f,cx-sz/2+7,cy-sz/2,sz,sz);ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(255,0,0,.6)';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;ctx.drawImage(f,cx-sz/2,cy-sz/2,sz,sz);
+  for(let i=0;i<5;i++){const y=Math.random()*H|0,h=4+Math.random()*18|0;ctx.drawImage(cv,0,y*scale,cv.width,h*scale,rnd(-30,30),y,W,h)}
+  ctx.fillStyle=`rgba(120,0,0,${.25+.2*Math.sin(t*40)})`;ctx.fillRect(0,0,W,H);
+  for(let i=0;i<400;i++){ctx.fillStyle=Math.random()<.5?'#000':'#fff';ctx.fillRect(Math.random()*W|0,Math.random()*H|0,2,2)}
+}
+// CCTV에 찍힌 엘리베이터 안: 나와, 바로 뒤에 선 그것
+function drawAfter(t){
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.imageSmoothingEnabled=false;
+  if(t<.4){ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);for(let i=0;i<900;i++){const v=Math.random()*255|0;ctx.fillStyle=`rgb(${v},${v},${v})`;ctx.fillRect(Math.random()*W|0,Math.random()*H|0,2,1)}return}
+  const T=t-.4,b=bx;b.setTransform(1,0,0,1,0,0);b.fillStyle='#000';b.fillRect(0,0,LW,LH);
+  // 방: 위 모서리에서 내려다본 구도
+  b.fillStyle='#4a4d52';b.beginPath();b.moveTo(0,0);b.lineTo(LW,0);b.lineTo(140,70);b.lineTo(40,70);b.fill();          // 천장
+  b.fillStyle='#6a6d72';b.fillRect(40,70,100,150);                                                                     // 뒷벽(문)
+  b.fillStyle='#55585d';b.beginPath();b.moveTo(0,0);b.lineTo(40,70);b.lineTo(40,220);b.lineTo(0,LH);b.fill();           // 왼벽
+  b.fillStyle='#5d6065';b.beginPath();b.moveTo(LW,0);b.lineTo(140,70);b.lineTo(140,220);b.lineTo(LW,LH);b.fill();       // 오른벽
+  b.fillStyle='#2e3034';b.beginPath();b.moveTo(40,220);b.lineTo(140,220);b.lineTo(LW,LH);b.lineTo(0,LH);b.fill();       // 바닥
+  b.fillStyle='#3a3d42';b.fillRect(89,74,2,146);b.fillStyle='#16171a';b.fillRect(72,78,36,10);
+  // 층 표시: 4
+  b.fillStyle=(T*3|0)%2?'#d8d8d8':'#909090';b.font='bold 9px monospace';b.textAlign='center';b.fillText('4',90,86);
+  // 나 (뒷모습 실루엣)
+  const me=humanSpr({look:'suit',hair:'#0e0e10',style:'short',skin:0,pants:0,glasses:false,seed:3,run:false},-1,-1);
+  tmp.width=54;tmp.height=126;tx.imageSmoothingEnabled=false;tx.drawImage(me,0,0,54,126);tx.globalCompositeOperation='source-atop';tx.fillStyle='#141414';tx.fillRect(0,0,54,126);tx.globalCompositeOperation='source-over';
+  b.drawImage(tmp,58,170);
+  // 그것: 내 바로 뒤에서 카메라를 본다
+  const e=G.killer||{kind:'maiden'},look=T>1.8;
+  let m,mw,mh,mx,my;
+  if(e.kind==='crawler'){m=crawlerSpr((T*4|0)%4,look);mw=110;mh=64;mx=60;my=232}
+  else if(e.kind==='tall'){m=tallSpr(0);mw=58;mh=193;mx=100;my=104}
+  else if(e.kind==='maiden'){m=maidenSpr((T*2|0)%4,look);mw=60;mh=146;mx=98;my=150}
+  else{m=humanSpr(e,-1,e.disguise?2:-1);mw=56;mh=130;mx=100;my=168}
+  b.drawImage(m,mx+(look&&Math.random()<.15?2:0),my,mw,mh);
+  // 흑백 · 잡음 · 주사선
+  const id=b.getImageData(0,0,LW,LH),d=id.data;
+  for(let i=0;i<d.length;i+=4){const y=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)*1.05+(Math.random()-.5)*46;d[i]=d[i+1]=d[i+2]=clamp(y,0,255)}
+  b.putImageData(id,0,0);
+  ctx.drawImage(buf,0,0,W,H);
+  if(Math.random()<.12){const y=Math.random()*H|0,h=6+Math.random()*30|0;ctx.drawImage(cv,0,y*scale,cv.width,h*scale,rnd(-25,25),y,W,h)}
+  ctx.fillStyle='rgba(0,0,0,.25)';for(let y=0;y<H;y+=3)ctx.fillRect(0,y,W,1);
+  const vg=ctx.createRadialGradient(W/2,H/2,H*.2,W/2,H/2,H*.7);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.75)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  ctx.font='20px VT323, monospace';ctx.textAlign='left';ctx.fillStyle='#e8e8e8';ctx.fillText('CAM 02 · MERIDIEM EV-B',14,34);
+  const sec=String(4+Math.floor(T)).padStart(2,'0');ctx.fillText('2026-12-24  00:44:'+sec,14,H-70);
+  if((T*2|0)%2){ctx.fillStyle='#e02020';ctx.beginPath();ctx.arc(W-58,27,5,0,7);ctx.fill();ctx.fillStyle='#e8e8e8';ctx.fillText('REC',W-48,34)}
+  if(T>1.1){ctx.globalAlpha=clamp((T-1.1)*1.2,0,1);ctx.font='15px "Noto Sans KR"';ctx.textAlign='center';ctx.fillStyle='#d9d4c8';ctx.fillText('…그날 밤, 엘리베이터는 4층에서 멈췄다.',W/2,H-110);ctx.globalAlpha=1}
 }
 
 /* ====================== 화면 ====================== */
@@ -626,7 +732,8 @@ function start(){initAudio();newGame();buildCorridor(G.floor);G.ents=planFloor()
 function showResult(){
   S='result';ghostDrone(0);
   const win=G.ended==='win';
-  $('#rTitle').textContent=win?'1층 도착':'귀신이 탔다…';
+  $('#rTitle').textContent=win?'1층 도착':'그것이 탔다';
+  $('#result').style.background=win?'':'rgba(5,6,8,.62)';$('#home').style.visibility=$('#sound').style.visibility='';
   $('#rNum').textContent=G.saved+' / '+CFG.max;
   const grade=!win?'다음엔 그림자를 꼭 확인하세요.':G.saved>=CFG.max?'전원 구조! 메리디엠타워의 수호자':G.saved>=10?'믿음직한 야근 동료':G.saved>=5?'무사히 퇴근':'혼자 살아남았다…';
   $('#rSub').innerHTML=`${grade}<br>${win?'':G.floor+'층에서 멈춤 · '}막아낸 귀신 ${G.ghostsShut} · 놓친 사람 ${G.left}<br>최고 기록 ${best}명`;
@@ -637,7 +744,7 @@ $('#btnHow').onclick=()=>show('howto');$('#btnHowBack').onclick=()=>show('title'
 $('#close').addEventListener('pointerdown',e=>{e.preventDefault();pressClose()});
 $('#sound').onclick=()=>{muted=!muted;$('#sound').textContent=muted?'소리 OFF':'소리 ON';ghostDrone(0)};
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();pressClose()}});
-function loop(ts){const dt=Math.min(.05,(ts-last)/1000||0);last=ts;update(dt);draw();requestAnimationFrame(loop)}
+function loop(ts){const dt=Math.min(.05,(ts-last)/1000||0);last=ts;if(G&&G.ended)G.endT=(performance.now()-(G.endAt||performance.now()))/1000;update(dt);draw();requestAnimationFrame(loop)}
 resize();requestAnimationFrame(loop);
 })();
 </script>
