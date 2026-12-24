@@ -34,7 +34,12 @@ h2{font-family:'Black Han Sans',sans-serif;font-size:clamp(26px,4.4vw,44px);marg
 .how{border:1px solid #2a2d35;background:rgba(14,16,21,.92);border-radius:6px;padding:12px 18px;max-width:760px;font-size:14px;line-height:1.75;text-align:left}
 .how b{color:var(--amber)} .how .g{color:var(--green)} .how .r{color:var(--red)}
 .btn{font-family:'Black Han Sans',sans-serif;font-size:22px;padding:10px 34px;border:2px solid var(--ink);border-radius:4px;background:var(--ink);color:#0b0d12;cursor:pointer;text-decoration:none}
-.coop{border-top:1px solid #2c2f37;padding-top:14px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.mode{width:230px;border:2px solid #2c2f37;border-radius:8px;background:#11131a;padding:18px 12px;cursor:pointer;color:var(--ink);font:inherit;transition:transform .12s,border-color .12s}
+.mode:hover,.mode:focus-visible{transform:translateY(-3px);border-color:var(--amber);outline:none}
+.mode b{display:block;font-family:'Black Han Sans';font-size:26px}
+.mode small{display:block;color:#a9a49a;font-size:14px;margin-top:4px}
+#multiB b{color:#7fd8ff}
+.coop{padding-top:4px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .coopT{font-family:'Black Han Sans';font-size:20px;color:#7fd8ff}
 #codeIn{font-family:VT323,monospace;font-size:26px;width:130px;text-align:center;text-transform:uppercase;letter-spacing:4px;background:#11131a;color:var(--ink);border:2px solid #2c2f37;border-radius:4px;padding:6px}
 .coopMsg{color:#ffd166;font-size:15px;min-height:20px}
@@ -57,8 +62,12 @@ h2{font-family:'Black Han Sans',sans-serif;font-size:clamp(26px,4.4vw,44px);marg
   <img src="assets/logo.png" alt="bioadd lab" style="height:32px;filter:invert(1);opacity:.9">
   <h1>불법의료 <span>단속반</span></h1>
   <div class="sub">무늬만 피부과, 레이저싸개, 쉐도우 닥터, 사무장, 실비 사냥꾼… 불법 의료가 건물을 점령했다.<br>10분 동안 버티며 한 층씩 올라가 꼭대기 원장실의 불법병원 원장을 검거하세요. <span style="color:#e0433a">(실제 기사 기반 풍자)</span></div>
-  <div class="row" id="picks"></div>
-  <div class="coop">
+  <div class="row" id="modes">
+    <button class="mode" id="soloB" type="button"><b>솔로 플레이</b><small>혼자 출동</small></button>
+    <button class="mode" id="multiB" type="button"><b>멀티 플레이</b><small>2인 온라인 협동</small></button>
+  </div>
+  <div class="row" id="picks" style="display:none"></div>
+  <div class="coop" id="coopBox" style="display:none">
     <div class="coopT">👥 2인 협동 (온라인)</div>
     <div class="row" style="gap:10px;align-items:center">
       <button class="btn alt" id="hostB" type="button">방 만들기</button>
@@ -67,6 +76,7 @@ h2{font-family:'Black Han Sans',sans-serif;font-size:clamp(26px,4.4vw,44px);marg
     </div>
     <div id="coopMsg" class="coopMsg">한 명이 방을 만들고, 다른 한 명이 4자리 코드로 참가하세요</div>
   </div>
+  <button class="btn alt" id="backB" type="button" style="display:none;font-size:15px;padding:6px 20px">← 모드 선택으로</button>
   <div class="how">
     <b>이동</b> WASD · 방향키 · 화면을 누르고 끌기 &nbsp;|&nbsp; 공격은 자동 &nbsp;|&nbsp; <b>P</b> 일시정지<br>
     <span class="g">조력자</span> 30~45초마다 무작위로 나타나는 동료에게 닿으면 합류 — <b>디자인팀 유지현·이유빈 사원</b>(컨펌 요청하며 졸졸), <b>남윤성 실장</b>(러닝하며 알아서 싸움), <b>김지만 이사</b>(약봉투 2번), <b>박창민 팀장</b>(노래 버프), <b>문선오 실장</b>(법인카드), <b>진정인 과장</b>(카니발 추돌 3회), <b>윤혜림 사원</b>(경영지원 지원사격), <b>유경아 사원</b>(닭가슴살)<br>
@@ -314,7 +324,7 @@ const CRATER=[0,1,2].map(()=>{const m=mk(128,128),x=m.x;
   return m.c});
 function kioskImpact(l){
   const x=l.x1,y=l.y1,r=l.r;
-  G.stop=Math.max(G.stop,.07);G.shake=Math.max(G.shake,.5);G.flash2=.14;SFX.crash();
+  G.stop=Math.max(G.stop,.05);G.shake=Math.max(G.shake,.18);G.flash2=.1;SFX.crash();
   for(const e of G.en)if(!e.dead&&(e.x-x)**2+(e.y-y)**2<(r+e.r)**2){hurtEnemy(e,l.dmg,e.x-x,e.y-y,330);e.stun=.6}
   G.fx.push({k:'boom',x,y,r:r*1.3,t:.42});
   G.fx.push({k:'shock',x,y,R:r*2.1,w:10,c:'255,255,255',t:.28,T:.28});
@@ -772,17 +782,17 @@ function mkCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=
 function netSend(o){if(NET.conn&&NET.conn.open)try{NET.conn.send(JSON.stringify(o))}catch(e){}}
 function netReset(){const c=NET.conn,p=NET.peer;NET.mode=null;NET.conn=NET.peer=null;P2=OTHER=null;try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}}
 function hostRoom(){if(!window.Peer){coopMsg('연결 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요');return}
-  initAudio();netReset();const code=mkCode();NET.mode='host';coopMsg('방 만드는 중…');
+  initAudio();netReset();$('#picks').style.display='none';const code=mkCode();NET.mode='host';coopMsg('방 만드는 중…');
   const peer=NET.peer=new Peer('bioadd-raid-'+code);
-  peer.on('open',()=>coopMsg('방 코드 「'+code+'」 — 동료가 참가하면 위에서 내 캐릭터를 고르세요'));
+  peer.on('open',()=>coopMsg('방 코드 「'+code+'」 — 동료에게 알려 주세요. 동료가 참가하면 캐릭터 선택이 나옵니다'));
   peer.on('connection',c=>{if(NET.conn){c.close();return}NET.conn=c;
-    c.on('open',()=>{coopMsg('동료 접속 완료! 위에서 내 캐릭터를 고르면 동료는 다른 팀장으로 출동합니다');play('ding',{vol:.5})});
+    c.on('open',()=>{coopMsg('동료 접속 완료! 위에서 내 캐릭터를 고르면 동료는 다른 팀장으로 출동합니다');$('#picks').style.display='flex';play('ding',{vol:.5})});
     c.on('data',onNet);c.on('close',netLost);c.on('error',netLost)});
   peer.on('error',e=>coopMsg(e.type==='unavailable-id'?'코드가 겹쳤습니다. 방 만들기를 다시 눌러 주세요':'연결 오류 ('+e.type+')'));
 }
 function joinRoom(){if(!window.Peer){coopMsg('연결 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요');return}
   const code=($('#codeIn').value||'').trim().toUpperCase();if(code.length!==4){coopMsg('4자리 방 코드를 입력하세요');return}
-  initAudio();netReset();NET.mode='guest';coopMsg('접속 중…');const peer=NET.peer=new Peer();
+  initAudio();netReset();$('#picks').style.display='none';NET.mode='guest';coopMsg('접속 중…');const peer=NET.peer=new Peer();
   peer.on('open',()=>{const c=NET.conn=peer.connect('bioadd-raid-'+code,{reliable:true});
     c.on('open',()=>coopMsg('접속 완료! 방장이 캐릭터를 고르면 바로 출동합니다'));c.on('data',onNet);c.on('close',netLost);c.on('error',netLost)});
   peer.on('error',e=>coopMsg(e.type==='peer-unavailable'?'방을 찾을 수 없습니다. 코드를 확인하세요':'연결 오류 ('+e.type+')'));
@@ -792,6 +802,9 @@ function netLost(){if(!NET.mode||!NET.conn)return;NET.conn=null;
     P2=OTHER=null;if(G&&S!=='title')say('동료 연결이 끊겼습니다 — 혼자 계속합니다',3);coopMsg('동료 연결이 끊겼습니다');return}
   coopMsg('방장 연결이 끊겼습니다');if(S!=='title'){S='over';$('#oImg').style.display='none';$('#oT').textContent='방장 연결이 끊겼습니다';$('#oS').textContent='방 코드로 다시 참가해 주세요';$('#oStats').innerHTML='';$('#oFacts').innerHTML='';
     $('#again').disabled=false;$('#again').textContent='처음 화면으로';$('#again').onclick=()=>location.reload();$('#over').classList.add('on');$('#lvl').classList.remove('on')}}
+function titleMode(m){$('#modes').style.display=m?'none':'flex';$('#picks').style.display=m==='solo'?'flex':'none';$('#coopBox').style.display=m==='multi'?'flex':'none';$('#backB').style.display=m?'inline-block':'none';
+  if(m!=='multi'){netReset();coopMsg('한 명이 방을 만들고, 다른 한 명이 4자리 코드로 참가하세요')}}
+$('#soloB').onclick=()=>titleMode('solo');$('#multiB').onclick=()=>titleMode('multi');$('#backB').onclick=()=>titleMode(null);
 $('#hostB').onclick=hostRoom;$('#joinB').onclick=joinRoom;$('#codeIn').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')joinRoom()});
 
 /* ---------- 시작 ---------- */
